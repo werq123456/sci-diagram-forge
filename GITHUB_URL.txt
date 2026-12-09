@@ -1,1 +1,2 @@
 https://github.com/werq123456/sci-diagram-forge
+SKILL.md

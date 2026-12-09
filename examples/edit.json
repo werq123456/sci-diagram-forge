@@ -1,0 +1,13 @@
+{
+  "operations": [
+    {
+      "op": "text",
+      "target": {
+        "id": "node-readout"
+      },
+      "before": "Readout",
+      "after": "Signal readout",
+      "source_locator": "examples/input.md item 4"
+    }
+  ]
+}

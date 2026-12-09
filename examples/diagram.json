@@ -1,0 +1,207 @@
+{
+  "input_id": "fictional-ink-flow",
+  "title": "Ink sample flow and quality review",
+  "subtitle": "Synthetic demonstration • source-linked layout and typed arrows",
+  "canvas": [
+    1160,
+    680
+  ],
+  "print_width_mm": 177,
+  "sources": [
+    {
+      "id": "feed",
+      "file": "examples/input.md",
+      "locator": "item 1",
+      "version": "fixture-v3"
+    },
+    {
+      "id": "acquisition",
+      "file": "examples/input.md",
+      "locator": "item 2",
+      "version": "fixture-v3"
+    },
+    {
+      "id": "hold",
+      "file": "examples/input.md",
+      "locator": "item 3",
+      "version": "fixture-v3"
+    }
+  ],
+  "compartments": [
+    {
+      "id": "illustration",
+      "label": "Illustration boundary",
+      "box": [
+        30,
+        112,
+        1100,
+        458
+      ],
+      "fill": "#f7f9fb",
+      "evidence": [
+        "acquisition"
+      ]
+    },
+    {
+      "id": "readout-area",
+      "parent": "illustration",
+      "label": "Readout area",
+      "box": [
+        595,
+        181,
+        485,
+        308
+      ],
+      "fill": "#eaf3f5",
+      "evidence": [
+        "acquisition"
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "sample",
+      "label": "Ink sample",
+      "kind": "process",
+      "at": [
+        150,
+        313
+      ],
+      "size": [
+        154,
+        50
+      ],
+      "compartment": "illustration",
+      "evidence": [
+        "feed"
+      ]
+    },
+    {
+      "id": "flow",
+      "label": "Flow cell",
+      "kind": "process",
+      "at": [
+        420,
+        313
+      ],
+      "size": [
+        149,
+        50
+      ],
+      "compartment": "illustration",
+      "evidence": [
+        "feed",
+        "acquisition",
+        "hold"
+      ]
+    },
+    {
+      "id": "readout",
+      "label": "Readout",
+      "kind": "process",
+      "at": [
+        743,
+        313
+      ],
+      "size": [
+        163,
+        50
+      ],
+      "compartment": "readout-area",
+      "evidence": [
+        "acquisition"
+      ]
+    },
+    {
+      "id": "quality",
+      "label": "Quality review",
+      "kind": "process",
+      "at": [
+        960,
+        411
+      ],
+      "size": [
+        169,
+        50
+      ],
+      "compartment": "readout-area",
+      "evidence": [
+        "acquisition",
+        "hold"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "sample-flow",
+      "from": "sample",
+      "to": "flow",
+      "relation": "transport",
+      "label": "sample",
+      "label_at": [
+        284,
+        293
+      ],
+      "evidence": [
+        "feed"
+      ]
+    },
+    {
+      "id": "acquire",
+      "from": "flow",
+      "to": "readout",
+      "relation": "sequence",
+      "label": "acquire",
+      "label_at": [
+        555,
+        293
+      ],
+      "evidence": [
+        "acquisition"
+      ]
+    },
+    {
+      "id": "review",
+      "from": "readout",
+      "to": "quality",
+      "relation": "sequence",
+      "via": [
+        [
+          960,
+          313
+        ]
+      ],
+      "evidence": [
+        "acquisition"
+      ]
+    },
+    {
+      "id": "hold",
+      "from": "quality",
+      "to": "flow",
+      "relation": "inhibition",
+      "via": [
+        [
+          960,
+          517
+        ],
+        [
+          420,
+          517
+        ]
+      ],
+      "label": "hold on failed review",
+      "label_at": [
+        693,
+        544
+      ],
+      "evidence": [
+        "hold"
+      ]
+    }
+  ],
+  "legend_at": [
+    30,
+    615
+  ]
+}

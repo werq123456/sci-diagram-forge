@@ -1,0 +1,91 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="177mm" height="103.759mm" viewBox="0 0 1160 680" role="img" aria-labelledby="diagram-title">
+  <title id="diagram-title">Ink sample flow and quality review</title>
+  <metadata>scientific-diagram-forge 3.0.0</metadata>
+  <g id="layer-compartments" inkscape:groupmode="layer" inkscape:label="Page and compartments">
+    <rect x="0" y="0" width="1160" height="680" fill="#ffffff" />
+    <g id="compartment-illustration" data-evidence="acquisition">
+      <title>Illustration boundary</title>
+      <rect x="30" y="112" width="1100" height="458" rx="12" fill="#f7f9fb" stroke="#b7c6d1" stroke-width="1" />
+      <text x="46" y="137" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="14" fill="#36516a" text-anchor="start" font-weight="700">Illustration boundary</text>
+      <g id="compartment-readout-area" data-evidence="acquisition">
+        <title>Readout area</title>
+        <rect x="595" y="181" width="485" height="308" rx="12" fill="#eaf3f5" stroke="#b7c6d1" stroke-width="1" />
+        <text x="611" y="206" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="14" fill="#36516a" text-anchor="start" font-weight="700">Readout area</text>
+      </g>
+    </g>
+  </g>
+  <g id="layer-interactions" inkscape:groupmode="layer" inkscape:label="Interactions">
+    <g id="edge-sample-flow" data-evidence="feed" data-relation="transport" data-from="sample" data-to="flow">
+      <title>sample</title>
+      <path d="M227,313 L235,313 M239,313 L247,313 M251,313 L259,313 M263,313 L271,313 M275,313 L283,313 M287,313 L295,313 M299,313 L307,313 M311,313 L319,313 M323,313 L331,313 M335,313 L343,313" data-dash-pattern="8 4" fill="none" stroke="#287188" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+      <polyline points="333.5,318.16 345.5,313 333.5,307.84" fill="none" stroke="#287188" stroke-width="2.2" stroke-linejoin="round" />
+    </g>
+    <g id="edge-acquire" data-evidence="acquisition" data-relation="sequence" data-from="flow" data-to="readout">
+      <title>acquire</title>
+      <polyline points="494.5,313 661.5,313" fill="none" stroke="#324b66" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+      <polygon points="661.5,313 649.5,318.16 649.5,307.84" fill="#324b66" />
+    </g>
+    <g id="edge-review" data-evidence="acquisition" data-relation="sequence" data-from="readout" data-to="quality">
+      <title>review</title>
+      <polyline points="824.5,313 960,313 960,386" fill="none" stroke="#324b66" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+      <polygon points="960,386 954.84,374 965.16,374" fill="#324b66" />
+    </g>
+    <g id="edge-hold" data-evidence="hold" data-relation="inhibition" data-from="quality" data-to="flow">
+      <title>hold on failed review</title>
+      <polyline points="960,436 960,517 420,517 420,341.3" fill="none" stroke="#a13c4a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+      <polyline points="425.16,341.3 414.84,341.3" fill="none" stroke="#a13c4a" stroke-width="2.2" stroke-linejoin="round" />
+    </g>
+  </g>
+  <g id="layer-entities" inkscape:groupmode="layer" inkscape:label="Entities">
+    <g id="node-sample" data-evidence="feed" data-kind="process" data-compartment="illustration">
+      <title>Ink sample</title>
+      <rect x="73.0" y="288.0" width="154" height="50" rx="6" fill="#f3f4f6" stroke="#576576" stroke-width="1.7" />
+      <text x="150" y="318.0" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="16" fill="#182b3a" text-anchor="middle" font-weight="600">Ink sample</text>
+    </g>
+    <g id="node-flow" data-evidence="feed acquisition hold" data-kind="process" data-compartment="illustration">
+      <title>Flow cell</title>
+      <rect x="345.5" y="288.0" width="149" height="50" rx="6" fill="#f3f4f6" stroke="#576576" stroke-width="1.7" />
+      <text x="420" y="318.0" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="16" fill="#182b3a" text-anchor="middle" font-weight="600">Flow cell</text>
+    </g>
+    <g id="node-readout" data-evidence="acquisition" data-kind="process" data-compartment="readout-area">
+      <title>Readout</title>
+      <rect x="661.5" y="288.0" width="163" height="50" rx="6" fill="#f3f4f6" stroke="#576576" stroke-width="1.7" />
+      <text x="743" y="318.0" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="16" fill="#182b3a" text-anchor="middle" font-weight="600">Readout</text>
+    </g>
+    <g id="node-quality" data-evidence="acquisition hold" data-kind="process" data-compartment="readout-area">
+      <title>Quality review</title>
+      <rect x="875.5" y="386.0" width="169" height="50" rx="6" fill="#f3f4f6" stroke="#576576" stroke-width="1.7" />
+      <text x="960" y="416.0" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="16" fill="#182b3a" text-anchor="middle" font-weight="600">Quality review</text>
+    </g>
+  </g>
+  <g id="layer-labels" inkscape:groupmode="layer" inkscape:label="Labels and legend">
+    <text x="30" y="46" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="28" fill="#182b3a" text-anchor="start" font-weight="700" id="display-title">Ink sample flow and quality review</text>
+    <text x="30" y="72" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="14" fill="#476078" text-anchor="start">Synthetic demonstration • source-linked layout and typed arrows</text>
+    <g id="label-sample-flow" data-evidence="feed">
+      <title>sample</title>
+      <rect x="255.21" y="280" width="57.58" height="18" rx="3" fill="#ffffff" opacity="0.96" />
+      <text x="284" y="293" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="13" fill="#287188" text-anchor="middle">sample</text>
+    </g>
+    <g id="label-acquire" data-evidence="acquisition">
+      <title>acquire</title>
+      <rect x="523.87" y="280" width="62.25999999999999" height="18" rx="3" fill="#ffffff" opacity="0.96" />
+      <text x="555" y="293" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="13" fill="#324b66" text-anchor="middle">acquire</text>
+    </g>
+    <g id="label-hold" data-evidence="hold">
+      <title>hold on failed review</title>
+      <rect x="614.485" y="531" width="157.03" height="18" rx="3" fill="#ffffff" opacity="0.96" />
+      <text x="693" y="544" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="13" fill="#a13c4a" text-anchor="middle">hold on failed review</text>
+    </g>
+    <text x="30" y="615" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="14" fill="#182b3a" text-anchor="start" font-weight="700">Interaction key</text>
+    <polyline points="30,635 62,635" fill="none" stroke="#324b66" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+    <polygon points="62,635 50,640.16 50,629.84" fill="#324b66" />
+    <text x="72" y="639" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="13" fill="#182b3a" text-anchor="start">Sequence</text>
+    <polyline points="159.44,635 188.14,635" fill="none" stroke="#a13c4a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+    <polyline points="188.14,640.16 188.14,629.84" fill="none" stroke="#a13c4a" stroke-width="2.2" stroke-linejoin="round" />
+    <text x="201.44" y="639" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="13" fill="#182b3a" text-anchor="start">Inhibition</text>
+    <path d="M291.74,635 L299.74,635 M303.74,635 L311.74,635 M315.74,635 L323.74,635" data-dash-pattern="8 4" fill="none" stroke="#287188" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+    <polyline points="311.74,640.16 323.74,635 311.74,629.84" fill="none" stroke="#287188" stroke-width="2.2" stroke-linejoin="round" />
+    <text x="333.74" y="639" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="13" fill="#182b3a" text-anchor="start">Transport</text>
+  </g>
+</svg>

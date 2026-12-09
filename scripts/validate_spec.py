@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Hard scientific & structural validation gate for Source-Bound Diagram IR (diagram_spec.json).
+"""Hard scientific, structural & live corpus-grounding validation gate (v2) for diagram_spec.json.
 
 Checks:
 1. Required schema fields and graph referential integrity (nodes, edges, compartments, panels).
-2. Mandatory element-level source_ref provenance (anti-hallucination gate).
-3. Relation polarity vs visual glyph invariants (e.g., inhibition MUST use tee_bar, never arrow).
-4. Contradictory edge detection (same source->target with opposing polarities without disambiguating label).
-5. Data-table <-> legend parity check when data_binding is supplied.
+2. Mandatory element-level source_ref provenance.
+3. Live Corpus Grounding Check: when --intake or --input-dir is provided, verifies that
+   scientific entity labels, quantitative values/units, and evidence snippets actually exist
+   in the real source files (catching hallucinated genes, concentrations, or units BEFORE rendering!).
+4. Relation polarity vs visual glyph invariants (e.g., inhibition MUST use tee_bar, never arrow).
+5. Contradictory edge detection and Data-Table <-> Legend 1:1 parity check.
 """
 
 from __future__ import annotations
@@ -14,6 +16,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
@@ -30,6 +33,106 @@ def load_grammar() -> Tuple[Dict[str, Any], Dict[str, str]]:
         for al in cfg.get("aliases", []):
             alias_map[al.lower()] = canonical
     return grammar, alias_map
+
+
+def build_corpus_index(input_dir: Optional[Path], intake_json: Optional[Path]) -> Dict[str, str]:
+    """Map filename -> lowercase extracted text corpus from real input files / intake_report.json."""
+    corpus: Dict[str, str] = {}
+    if intake_json and intake_json.exists():
+        rep = json.loads(intake_json.read_text(encoding="utf-8-sig"))
+        for f in rep.get("files", []):
+            rel = str(f.get("relative_path", ""))
+            ext = f.get("extracted") or {}
+            chunks: List[str] = []
+            if ext.get("kind") == "pdf":
+                chunks.extend(str(p.get("text", "")) for p in ext.get("page_texts", []))
+            elif ext.get("kind") == "table":
+                for sh in ext.get("sheets", []):
+                    chunks.append(" ".join(str(c) for c in sh.get("columns", [])))
+                    for row in sh.get("sample_rows", []):
+                        chunks.append(" ".join(str(v) for v in row.values()))
+            elif ext.get("kind") == "svg":
+                chunks.extend(str(t.get("text", "")) for t in ext.get("text_elements", []))
+            elif ext.get("preview"):
+                chunks.append(str(ext["preview"]))
+            if chunks:
+                txt = "\n".join(chunks).lower()
+                corpus[rel] = txt
+                corpus[Path(rel).name] = txt
+
+    if input_dir and input_dir.exists():
+        for p in input_dir.rglob("*"):
+            if not p.is_file():
+                continue
+            rel = p.relative_to(input_dir).as_posix()
+            if rel in corpus:
+                continue
+            if p.suffix.lower() in (".txt", ".md", ".csv", ".tsv", ".json", ".yaml", ".yml", ".svg", ".xml", ".tex"):
+                try:
+                    txt = p.read_text(encoding="utf-8", errors="ignore").lower()
+                    corpus[rel] = txt
+                    corpus[p.name] = txt
+                except Exception:
+                    pass
+    return corpus
+
+
+def normalize_token(s: str) -> str:
+    return re.sub(r"[^a-z0-9\u4e00-\u9fff]+", "", s.lower())
+
+
+def check_corpus_grounding(
+    label: str,
+    values: List[Dict[str, Any]],
+    sref: Optional[Dict[str, Any]],
+    item_desc: str,
+    corpus: Dict[str, str],
+    strict_grounding: bool,
+    errors: List[str],
+    warnings: List[str],
+) -> Dict[str, Any]:
+    """Verify entity tokens and numeric values exist in real source corpus."""
+    if not corpus or not isinstance(sref, dict):
+        return {"checked": False, "grounded": True}
+    fname = str(sref.get("file", "")).strip()
+    target_txt = corpus.get(fname) or corpus.get(Path(fname).name) or "\n".join(corpus.values())
+    if not target_txt:
+        return {"checked": False, "grounded": True}
+    norm_corpus = normalize_token(target_txt)
+
+    # Extract meaningful identifier tokens (len >= 2) from label (e.g., EGFR, MEK1/2, CCND1, 关键酶)
+    raw_tokens = re.findall(r"[A-Za-z][A-Za-z0-9_-]{1,}|[\u4e00-\u9fff]{2,}", label or "")
+    stop = {"the", "and", "for", "with", "from", "into", "pathway", "signal", "signaling", "process", "step", "complex", "active", "inactive", "protein", "gene", "cell", "level"}
+    id_tokens = [t for t in raw_tokens if t.lower() not in stop]
+    missing_tokens = []
+    for tok in id_tokens:
+        if tok.lower() not in target_txt and normalize_token(tok) not in norm_corpus:
+            # Handle slash-split isoforms like MEK1/2 -> check MEK or MEK1
+            parts = [p for p in re.split(r"[/\-_]", tok) if len(p) >= 2]
+            if not (parts and any(p.lower() in target_txt for p in parts)):
+                missing_tokens.append(tok)
+
+    missing_values = []
+    for v in values or []:
+        val_s = str(v.get("value", "")).strip()
+        if val_s and val_s.lower() not in target_txt:
+            # Also try stripped trailing .0 (e.g., 20.0 -> 20)
+            alt = re.sub(r"\.0+$", "", val_s)
+            if alt not in target_txt:
+                missing_values.append(f"{v.get('metric', '')}={val_s}{(' ' + str(v.get('unit', ''))) if v.get('unit') else ''}".strip())
+
+    issues = []
+    if id_tokens and len(missing_tokens) == len(id_tokens):
+        issues.append(f"{item_desc}: entity label '{label}' (tokens {missing_tokens}) not found in cited source '{fname}'. Verify spelling or avoid hallucination.")
+    if missing_values:
+        issues.append(f"{item_desc}: quantitative value(s) {missing_values} not literally found in cited source '{fname}'. Verify against actual input file.")
+
+    for msg in issues:
+        if strict_grounding:
+            errors.append(f"CORPUS_GROUNDING_FAIL: {msg}")
+        else:
+            warnings.append(f"CORPUS_GROUNDING_WARN: {msg}")
+    return {"checked": True, "grounded": len(issues) == 0, "issues": issues}
 
 
 def check_source_ref(
@@ -87,7 +190,7 @@ def validate_data_binding(
             headers = list(reader.fieldnames or [])
             rows = list(reader)
     elif ext == ".json":
-        raw = json.loads(fpath.read_text(encoding="utf-8"))
+        raw = json.loads(fpath.read_text(encoding="utf-8-sig"))
         if isinstance(raw, list) and raw and isinstance(raw[0], dict):
             rows = raw
             headers = list(raw[0].keys())
@@ -117,10 +220,9 @@ def validate_data_binding(
             errors.append(f"Data-legend mismatch: categories in data missing from legend: {missing_in_legend}")
         if extra_in_legend:
             errors.append(f"Data-legend mismatch: phantom categories in legend not in data: {extra_in_legend}")
-
         colors = [str(li.get("color", "")).strip().lower() for li in legend_items]
         if len(colors) != len(set(colors)):
-            warnings.append("Duplicate colors detected across distinct legend categories; risk of visual ambiguity.")
+            warnings.append("Duplicate colors detected across distinct legend categories.")
         summary["data_categories"] = data_cats
         summary["legend_categories"] = legend_cats
         summary["parity_ok"] = (not missing_in_legend) and (not extra_in_legend)
@@ -129,10 +231,16 @@ def validate_data_binding(
     return summary
 
 
-def validate_spec(spec: Dict[str, Any], input_dir: Optional[Path] = None) -> Dict[str, Any]:
+def validate_spec(
+    spec: Dict[str, Any],
+    input_dir: Optional[Path] = None,
+    intake_json: Optional[Path] = None,
+    strict_grounding: bool = False,
+) -> Dict[str, Any]:
     grammar, alias_map = load_grammar()
     known_roles = set(grammar.get("node_roles", {}).keys())
     edge_defs = grammar.get("edge_relations", {})
+    corpus = build_corpus_index(input_dir, intake_json)
 
     errors: List[str] = []
     warnings: List[str] = []
@@ -141,7 +249,7 @@ def validate_spec(spec: Dict[str, Any], input_dir: Optional[Path] = None) -> Dic
         if req_key not in spec or spec[req_key] in (None, ""):
             errors.append(f"Missing required top-level field: '{req_key}'.")
 
-    known_files: Set[str] = set()
+    known_files: Set[str] = set(corpus.keys())
     if input_dir and input_dir.exists():
         for p in input_dir.rglob("*"):
             if p.is_file():
@@ -151,7 +259,6 @@ def validate_spec(spec: Dict[str, Any], input_dir: Optional[Path] = None) -> Dic
         if isinstance(s, dict) and s.get("path"):
             known_files.add(str(s["path"]))
 
-    # Panels
     panel_ids: Set[str] = set()
     for p in spec.get("panels", []):
         pid = p.get("id")
@@ -162,7 +269,6 @@ def validate_spec(spec: Dict[str, Any], input_dir: Optional[Path] = None) -> Dic
         else:
             panel_ids.add(pid)
 
-    # Compartments
     comp_ids: Set[str] = set()
     total_provenance_targets = 0
     provenance_ok = 0
@@ -178,21 +284,34 @@ def validate_spec(spec: Dict[str, Any], input_dir: Optional[Path] = None) -> Dic
         if check_source_ref(c.get("source_ref"), f"compartment[{cid}]", known_files, errors, warnings):
             provenance_ok += 1
 
+    # Detect parent_id reference errors and compartment nesting cycles
+    parent_lookup = {c.get("id"): c.get("parent_id") for c in spec.get("compartments", []) if c.get("id")}
     for c in spec.get("compartments", []):
+        cid = c.get("id")
         pid = c.get("parent_id")
         if pid and pid not in comp_ids:
-            errors.append(f"compartment[{c.get('id')}]: parent_id '{pid}' does not exist.")
+            errors.append(f"compartment[{cid}]: parent_id '{pid}' does not exist.")
+        elif pid:
+            seen_chain = {cid}
+            cur = pid
+            while cur:
+                if cur in seen_chain:
+                    errors.append(f"compartment[{cid}]: circular parent_id cycle detected.")
+                    break
+                seen_chain.add(cur)
+                cur = parent_lookup.get(cur)
         pan = c.get("panel_id")
         if pan and pan not in panel_ids:
-            errors.append(f"compartment[{c.get('id')}]: panel_id '{pan}' does not exist.")
+            errors.append(f"compartment[{cid}]: panel_id '{pan}' does not exist.")
 
-    # Nodes
     nodes = spec.get("nodes", [])
     if not isinstance(nodes, list) or not nodes:
         errors.append("'nodes' must be a non-empty list.")
         nodes = []
 
     node_ids: Set[str] = set()
+    corpus_checked = 0
+    corpus_grounded = 0
     for n in nodes:
         nid = n.get("id")
         if not nid:
@@ -205,18 +324,31 @@ def validate_spec(spec: Dict[str, Any], input_dir: Optional[Path] = None) -> Dic
             errors.append(f"node[{nid}]: empty label.")
         role = str(n.get("role", "entity"))
         if role not in known_roles:
-            warnings.append(f"node[{nid}]: unrecognized role '{role}' (will default to 'entity' styling).")
+            warnings.append(f"node[{nid}]: unrecognized role '{role}' (defaults to 'entity').")
         cid = n.get("compartment_id")
         if cid and cid not in comp_ids:
-            errors.append(f"node[{nid}]: compartment_id '{cid}' not defined in compartments.")
+            errors.append(f"node[{nid}]: compartment_id '{cid}' not defined.")
         pan = n.get("panel_id")
         if pan and pan not in panel_ids:
-            errors.append(f"node[{nid}]: panel_id '{pan}' not defined in panels.")
+            errors.append(f"node[{nid}]: panel_id '{pan}' not defined.")
         total_provenance_targets += 1
         if check_source_ref(n.get("source_ref"), f"node[{nid}]", known_files, errors, warnings):
             provenance_ok += 1
+        gres = check_corpus_grounding(
+            str(n.get("label", "")),
+            n.get("values") or [],
+            n.get("source_ref"),
+            f"node[{nid}]",
+            corpus,
+            strict_grounding,
+            errors,
+            warnings,
+        )
+        if gres["checked"]:
+            corpus_checked += 1
+            if gres["grounded"]:
+                corpus_grounded += 1
 
-    # Edges & Polarity Invariants
     edges = spec.get("edges", [])
     edge_ids: Set[str] = set()
     pair_polarities: Dict[Tuple[str, str], List[Tuple[str, str, str]]] = {}
@@ -250,11 +382,7 @@ def validate_spec(spec: Dict[str, Any], input_dir: Optional[Path] = None) -> Dic
             declared_pol = e.get("polarity")
             polarity_checks += 1
             if declared_pol and declared_pol != expected_pol:
-                errors.append(
-                    f"edge[{eid}]: polarity contradiction — relation '{canonical}' has canonical polarity "
-                    f"'{expected_pol}', but edge declares '{declared_pol}'."
-                )
-            # Check explicit marker override does not violate polarity invariant
+                errors.append(f"edge[{eid}]: polarity contradiction — '{canonical}' is '{expected_pol}', declared '{declared_pol}'.")
             style_override = e.get("style") or {}
             marker_override = style_override.get("marker_end")
             if expected_pol == "negative" and marker_override and "arrow" in str(marker_override):
@@ -268,22 +396,15 @@ def validate_spec(spec: Dict[str, Any], input_dir: Optional[Path] = None) -> Dic
         if check_source_ref(e.get("source_ref"), f"edge[{eid}]", known_files, errors, warnings):
             provenance_ok += 1
 
-    # Detect unresolved contradictory polarities on identical (source, target)
     for (src, tgt), entries in pair_polarities.items():
         pols = {pol for _, pol, _ in entries if pol in ("positive", "negative")}
         if len(pols) > 1:
             labels = [lbl for _, _, lbl in entries]
             if not all(labels):
-                errors.append(
-                    f"Contradictory relations between '{src}' -> '{tgt}' ({entries}): "
-                    "positive and negative edges require explicit differentiating condition labels and uncertainty notes."
-                )
+                errors.append(f"Contradictory relations between '{src}' -> '{tgt}' ({entries}): add differentiating condition labels.")
             else:
-                warnings.append(
-                    f"Context-dependent opposing relations between '{src}' -> '{tgt}' ({labels}); verify both conditions are documented in provenance."
-                )
+                warnings.append(f"Context-dependent opposing relations between '{src}' -> '{tgt}' ({labels}); verify provenance.")
 
-    # Annotations
     for ann in spec.get("annotations", []):
         aid = ann.get("id", "unnamed")
         anchor = ann.get("anchor_node_id")
@@ -293,18 +414,17 @@ def validate_spec(spec: Dict[str, Any], input_dir: Optional[Path] = None) -> Dic
         if check_source_ref(ann.get("source_ref"), f"annotation[{aid}]", known_files, errors, warnings):
             provenance_ok += 1
 
-    # Check isolated nodes
     connected = {e.get("source") for e in edges} | {e.get("target") for e in edges}
     orphans = sorted(node_ids - connected)
     if orphans and len(node_ids) > 1:
         warnings.append(f"Unconnected nodes detected (verify if intentional): {orphans}")
 
-    # Optional data binding parity
     data_parity = {"checked": False, "parity_ok": None}
     if spec.get("data_binding"):
         data_parity = validate_data_binding(spec["data_binding"], input_dir, errors, warnings)
 
     prov_pct = round(100.0 * provenance_ok / total_provenance_targets, 2) if total_provenance_targets else 0.0
+    corpus_pct = round(100.0 * corpus_grounded / corpus_checked, 2) if corpus_checked else None
     verdict = "FAIL" if errors else ("WARN" if warnings else "PASS")
 
     return {
@@ -321,6 +441,9 @@ def validate_spec(spec: Dict[str, Any], input_dir: Optional[Path] = None) -> Dic
             "provenance_checked": total_provenance_targets,
             "provenance_valid": provenance_ok,
             "provenance_coverage_pct": prov_pct,
+            "corpus_grounding_checked": corpus_checked,
+            "corpus_grounding_passed": corpus_grounded,
+            "corpus_grounding_pct": corpus_pct,
             "polarity_invariants_checked": polarity_checks,
             "data_parity": data_parity,
         },
@@ -328,15 +451,18 @@ def validate_spec(spec: Dict[str, Any], input_dir: Optional[Path] = None) -> Dic
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Validate a Source-Bound Diagram IR JSON specification.")
+    ap = argparse.ArgumentParser(description="Validate Source-Bound Diagram IR JSON + live corpus grounding.")
     ap.add_argument("--spec", required=True, help="Path to diagram_spec.json.")
-    ap.add_argument("--input-dir", default=None, help="Optional input directory to verify cited source files.")
+    ap.add_argument("--input-dir", default=None, help="Input directory containing real source files.")
+    ap.add_argument("--intake", default=None, help="Optional intake_report.json (enables PDF corpus grounding).")
+    ap.add_argument("--strict-grounding", action="store_true", help="Treat ungrounded entities/values as FAIL instead of WARN.")
     ap.add_argument("--out", default=None, help="Optional path to save validation report JSON.")
     args = ap.parse_args()
 
     spec = json.loads(Path(args.spec).read_text(encoding="utf-8-sig"))
     in_dir = Path(args.input_dir) if args.input_dir else None
-    result = validate_spec(spec, in_dir)
+    intake_p = Path(args.intake) if args.intake else None
+    result = validate_spec(spec, in_dir, intake_p, strict_grounding=args.strict_grounding)
 
     payload = json.dumps(result, ensure_ascii=False, indent=2)
     if args.out:

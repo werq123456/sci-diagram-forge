@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Multi-Backend Scientific Figure Exporter & Automated Preflight QA.
+"""Multi-Backend Scientific Figure Exporter & 6-Checkpoint Automated Preflight QA (v2).
 
-Exports editable SVG (or Office/LaTeX sources) to publication-ready PDF and >=300 DPI PNG
-using an auto-detected backend chain, then performs four objective audits:
-  1. SVG Editability, Layering, Provenance & Polarity-Marker Invariant Audit
-  2. Geometric Collision, Text-Overflow & Canvas-Clipping Audit
-  3. Rendered PNG Visual & Effective-DPI Audit + PDF Text-Selectability Audit
-  4. Journal Specification & Font Compliance Audit
+Exports editable SVG to publication-ready PDF and >=300 DPI PNG using an auto-detected
+backend chain, then evaluates 6 structured publication checkpoints:
+  1. Entities & Grounding (provenance coverage, corpus grounding, zero broken refs)
+  2. Polarity & Grammar (T-bar inhibition vs pointed-arrow activation invariants)
+  3. Spatial Layout & Collisions (node/label overlaps, text overflow, canvas/border clipping)
+  4. Legend & Data Parity (table-to-legend consistency and active legend completeness)
+  5. Editable Source & Lineage (selectable <text>, semantic layers, xlink integrity, data-source-*)
+  6. Export & Journal Compliance (print-scale font/stroke pt, effective DPI, PDF selectable text)
 """
 
 from __future__ import annotations
@@ -80,7 +82,6 @@ def render_svg_via_browser(
     res: Dict[str, Any] = {"backend": Path(browser_bin).name, "png_ok": False, "pdf_ok": False, "notes": []}
     svg_content = svg_path.read_text(encoding="utf-8")
     svg_w, svg_h, _ = parse_svg_canvas(svg_path)
-    # Build minimal HTML wrapper so viewport & @page size match SVG exactly
     html = f"""<!DOCTYPE html>
 <html>
 <head>
@@ -118,7 +119,6 @@ def render_svg_via_browser(
             if proc.returncode == 0 and out_png.exists() and out_png.stat().st_size > 100:
                 res["png_ok"] = True
             else:
-                # Retry with legacy --headless flag
                 cmd_legacy = [c if c != "--headless=new" else "--headless" for c in cmd]
                 proc2 = subprocess.run(cmd_legacy, capture_output=True, text=True, timeout=60, check=False)
                 if proc2.returncode == 0 and out_png.exists() and out_png.stat().st_size > 100:
@@ -166,19 +166,13 @@ def export_svg(
     if inkscape:
         if out_pdf and not status["pdf"]["ok"]:
             out_pdf.parent.mkdir(parents=True, exist_ok=True)
-            p = subprocess.run(
-                [inkscape, str(svg_path), "--export-type=pdf", f"--export-filename={out_pdf}"],
-                capture_output=True, text=True, timeout=60, check=False,
-            )
+            p = subprocess.run([inkscape, str(svg_path), "--export-type=pdf", f"--export-filename={out_pdf}"], capture_output=True, text=True, timeout=60, check=False)
             status["attempts"].append({"backend": "inkscape", "target": "pdf", "rc": p.returncode})
             if p.returncode == 0 and out_pdf.exists() and out_pdf.stat().st_size > 100:
                 status["pdf"].update({"ok": True, "backend": "inkscape"})
         if out_png and not status["png"]["ok"]:
             out_png.parent.mkdir(parents=True, exist_ok=True)
-            p = subprocess.run(
-                [inkscape, str(svg_path), "--export-type=png", f"--export-width={target_w_px}", f"--export-filename={out_png}"],
-                capture_output=True, text=True, timeout=60, check=False,
-            )
+            p = subprocess.run([inkscape, str(svg_path), "--export-type=png", f"--export-width={target_w_px}", f"--export-filename={out_png}"], capture_output=True, text=True, timeout=60, check=False)
             status["attempts"].append({"backend": "inkscape", "target": "png", "rc": p.returncode})
             if p.returncode == 0 and out_png.exists() and out_png.stat().st_size > 100:
                 status["png"].update({"ok": True, "backend": "inkscape"})
@@ -200,9 +194,7 @@ def export_svg(
                 status["png"].update({"ok": True, "backend": "rsvg-convert"})
 
     # 3. CairoSVG
-    if importlib.util.find_spec("cairosvg") is not None and (
-        (out_pdf and not status["pdf"]["ok"]) or (out_png and not status["png"]["ok"])
-    ):
+    if importlib.util.find_spec("cairosvg") is not None and ((out_pdf and not status["pdf"]["ok"]) or (out_png and not status["png"]["ok"])):
         try:
             import cairosvg  # type: ignore
 
@@ -219,7 +211,7 @@ def export_svg(
         except Exception as exc:
             status["attempts"].append({"backend": "cairosvg", "error": str(exc)})
 
-    # 4. Headless Chromium / Chrome / Edge (full SVG 1.1/2 markers + CJK + selectable vector PDF!)
+    # 4. Headless Chromium / Chrome / Edge
     browser_bin = find_browser_binary()
     if browser_bin and ((out_pdf and not status["pdf"]["ok"]) or (out_png and not status["png"]["ok"])):
         try:
@@ -240,10 +232,8 @@ def export_svg(
         except Exception as exc:
             status["attempts"].append({"backend": browser_bin, "error": str(exc)})
 
-    # 5. Playwright Python API (if Chromium CLI wasn't on PATH)
-    if importlib.util.find_spec("playwright") is not None and (
-        (out_pdf and not status["pdf"]["ok"]) or (out_png and not status["png"]["ok"])
-    ):
+    # 5. Playwright Python API
+    if importlib.util.find_spec("playwright") is not None and ((out_pdf and not status["pdf"]["ok"]) or (out_png and not status["png"]["ok"])):
         try:
             from playwright.sync_api import sync_playwright  # type: ignore
 
@@ -276,18 +266,15 @@ def export_svg(
         except Exception as exc:
             status["attempts"].append({"backend": "playwright", "error": str(exc)})
 
-    # 6. PyMuPDF (fitz) native SVG -> PDF and PDF -> high-DPI PNG fallback
-    if importlib.util.find_spec("fitz") is not None and (
-        (out_pdf and not status["pdf"]["ok"]) or (out_png and not status["png"]["ok"])
-    ):
+    # 6. PyMuPDF (fitz) fallback
+    if importlib.util.find_spec("fitz") is not None and ((out_pdf and not status["pdf"]["ok"]) or (out_png and not status["png"]["ok"])):
         try:
             import fitz  # type: ignore
 
             if out_pdf and not status["pdf"]["ok"]:
                 out_pdf.parent.mkdir(parents=True, exist_ok=True)
                 doc = fitz.open(str(svg_path))
-                pdf_bytes = doc.convert_to_pdf()
-                out_pdf.write_bytes(pdf_bytes)
+                out_pdf.write_bytes(doc.convert_to_pdf())
                 doc.close()
                 if out_pdf.exists() and out_pdf.stat().st_size > 100:
                     status["pdf"].update({"ok": True, "backend": "pymupdf"})
@@ -305,7 +292,7 @@ def export_svg(
         except Exception as exc:
             status["attempts"].append({"backend": "pymupdf", "error": str(exc)})
 
-    # 7. pdftoppm fallback for PNG if PDF already succeeded
+    # 7. pdftoppm fallback for PNG
     pdftoppm = shutil.which("pdftoppm")
     if pdftoppm and out_png and not status["png"]["ok"] and out_pdf and out_pdf.exists():
         try:
@@ -325,28 +312,38 @@ def audit_svg_dom_and_geometry(
     geometry_path: Optional[Path],
     preset: Dict[str, Any],
 ) -> Dict[str, Any]:
-    """Check editability, provenance coverage, polarity markers, collisions, text overflow, and print scale."""
+    """Check editability, xlink integrity, provenance, polarity markers, collisions, overflow, and print scale."""
+    raw_svg_text = svg_path.read_text(encoding="utf-8", errors="replace")
     svg_w, svg_h, root = parse_svg_canvas(svg_path)
     errors: List[str] = []
     warnings: List[str] = []
     fixes: List[str] = []
 
-    layers = []
-    text_nodes = []
+    layers: List[str] = []
+    text_nodes: List[Dict[str, str]] = []
     semantic_elements = 0
     grounded_elements = 0
+    chart_lineage_elements = 0
     polarity_violations: List[str] = []
     min_font_px = 999.0
     min_stroke_px = 999.0
     all_text_concat: List[str] = []
     broken_images: List[str] = []
+    has_legend_layer = False
 
-    # Inspect DOM
+    # Detect corrupted ns1:href serialization bug that breaks <use>/<image> in browsers
+    corrupted_xlink = bool(re.search(r"\bns\d+:href=", raw_svg_text))
+    if corrupted_xlink:
+        errors.append("SVG contains corrupted 'nsN:href=' namespace prefix (breaks <use>/<image> rendering in HTML5/browsers).")
+        fixes.append("Register ET.register_namespace('xlink', 'http://www.w3.org/1999/xlink') before serializing SVG.")
+
     for elem in root.iter():
         tag = elem.tag.split("}")[-1]
         eid = elem.attrib.get("id", "")
-        if tag == "g" and eid.startswith("layer-"):
+        if tag == "g" and (eid.startswith("layer-") or eid == "figure_1"):
             layers.append(eid)
+        if eid == "layer-legend" or "legend" in eid.lower():
+            has_legend_layer = True
         if tag == "g" and (elem.attrib.get("data-entity-id") or elem.attrib.get("data-edge-id")):
             semantic_elements += 1
             if elem.attrib.get("data-source-file"):
@@ -360,17 +357,34 @@ def audit_svg_dom_and_geometry(
                             polarity_violations.append(f"{eid}: negative polarity uses arrow marker '{me}'")
                         if pol == "positive" and "tee_bar" in me:
                             polarity_violations.append(f"{eid}: positive polarity uses tee_bar marker '{me}'")
+        if elem.attrib.get("data-glyph-kind") or elem.attrib.get("data-source-sha256"):
+            chart_lineage_elements += 1
         if tag == "text":
             txt = "".join(elem.itertext()).strip()
             if txt:
                 text_nodes.append({"id": eid, "text": txt})
                 all_text_concat.append(txt)
-                fs_m = re.search(r"([0-9.]+)", str(elem.attrib.get("font-size", "")))
+                fs_str = str(elem.attrib.get("font-size", ""))
+                if not fs_str and "style" in elem.attrib:
+                    m_st = re.search(r"font-size\s*:\s*([0-9.]+)", elem.attrib["style"])
+                    if m_st:
+                        fs_str = m_st.group(1)
+                fs_m = re.search(r"([0-9.]+)", fs_str)
                 if fs_m:
                     min_font_px = min(min_font_px, float(fs_m.group(1)))
         if tag in ("path", "line", "rect", "polygon", "circle"):
-            sw_m = re.search(r"([0-9.]+)", str(elem.attrib.get("stroke-width", "")))
-            if sw_m and elem.attrib.get("stroke", "none") != "none":
+            sw_str = str(elem.attrib.get("stroke-width", ""))
+            stroke_val = elem.attrib.get("stroke", "")
+            if not sw_str and "style" in elem.attrib:
+                m_sw = re.search(r"stroke-width\s*:\s*([0-9.]+)", elem.attrib["style"])
+                if m_sw:
+                    sw_str = m_sw.group(1)
+            if not stroke_val and "style" in elem.attrib:
+                m_sc = re.search(r"stroke\s*:\s*([^;]+)", elem.attrib["style"])
+                if m_sc:
+                    stroke_val = m_sc.group(1).strip()
+            sw_m = re.search(r"([0-9.]+)", sw_str)
+            if sw_m and stroke_val and stroke_val != "none":
                 val = float(sw_m.group(1))
                 if val > 0:
                     min_stroke_px = min(min_stroke_px, val)
@@ -396,9 +410,8 @@ def audit_svg_dom_and_geometry(
         texts = [c for c in children if c.tag.split("}")[-1] == "text"]
         if not rects or not texts:
             continue
-        # Only inspect node / annotation / edge-label boxes (skip huge background/panel/legend icon swatch rects)
         gid = elem.attrib.get("id", "")
-        if gid.startswith(("panel-", "comp-", "layer-", "legend-")) or elem.attrib.get("data-legend-kind"):
+        if gid.startswith(("panel-", "comp-", "layer-", "legend-", "axes_", "figure_")) or elem.attrib.get("data-legend-kind"):
             continue
         try:
             rw = float(rects[0].attrib.get("width", "0"))
@@ -427,7 +440,7 @@ def audit_svg_dom_and_geometry(
 
     geom: Optional[Dict[str, Any]] = None
     if geometry_path and geometry_path.exists():
-        geom = json.loads(geometry_path.read_text(encoding="utf-8"))
+        geom = json.loads(geometry_path.read_text(encoding="utf-8-sig"))
 
     node_boxes: Dict[str, Dict[str, float]] = {}
     if geom and geom.get("nodes"):
@@ -463,8 +476,7 @@ def audit_svg_dom_and_geometry(
                 fixes.append(f"Increase node_gap/rank_gap or move '{nids[j]}' away from '{nids[i]}'.")
 
     if geom and geom.get("edge_labels"):
-        elabs = geom["edge_labels"]
-        for lb in elabs:
+        for lb in geom["edge_labels"]:
             if lb["x"] < 0 or lb["y"] < 0 or lb["x"] + lb["w"] > svg_w or lb["y"] + lb["h"] > svg_h:
                 clipped_items.append(f"edge_label:{lb.get('edge_id')}")
                 warnings.append(f"Edge label for '{lb.get('edge_id')}' nears/clips canvas boundary.")
@@ -476,6 +488,7 @@ def audit_svg_dom_and_geometry(
                     warnings.append(f"Edge label '{lb.get('edge_id')}' overlaps node '{nid}'.")
 
     # Effective print typography & stroke check scaled to journal width_mm
+    # Note: Matplotlib SVGs express viewBox in pt directly (width="518pt"); schematics express px.
     width_mm = float(preset.get("width_mm", 183.0))
     width_pt = width_mm / 25.4 * 72.0
     px_to_pt_scale = width_pt / max(1.0, svg_w)
@@ -486,26 +499,29 @@ def audit_svg_dom_and_geometry(
         warnings.append(
             f"Minimum effective print font size {eff_min_font_pt}pt at {width_mm}mm width is below journal min {preset.get('min_font_pt')}pt."
         )
-        fixes.append("Reduce canvas width_px or increase small label font sizes / use double-column preset.")
+        fixes.append("Re-render with render_schematic.py v2 adaptive print-scale or choose a wider journal_preset.")
     if eff_min_stroke_pt is not None and eff_min_stroke_pt < float(preset.get("min_stroke_pt", 0.5)) * 0.7:
         warnings.append(
             f"Minimum effective stroke width {eff_min_stroke_pt}pt may print thin at {width_mm}mm width."
         )
 
-    # Font / CJK check
     font_info = discover_system_fonts()
     needs_cjk = has_cjk(" ".join(all_text_concat))
     if needs_cjk and not font_info.get("cjk_available"):
         warnings.append("Diagram contains CJK characters, but no CJK font was detected by font discovery; verify rendered PNG for tofu glyphs.")
 
-    prov_pct = round(100.0 * grounded_elements / semantic_elements, 2) if semantic_elements else None
+    prov_pct = round(100.0 * grounded_elements / semantic_elements, 2) if semantic_elements else (100.0 if chart_lineage_elements > 0 else None)
     return {
         "canvas_px": {"width": svg_w, "height": svg_h},
         "layers_found": layers,
+        "has_legend_layer": has_legend_layer,
         "selectable_text_count": len(text_nodes),
         "semantic_elements": semantic_elements,
         "grounded_elements": grounded_elements,
+        "chart_lineage_elements": chart_lineage_elements,
         "provenance_coverage_pct": prov_pct,
+        "xlink_intact": not corrupted_xlink,
+        "broken_images": broken_images,
         "polarity_violations": polarity_violations,
         "node_overlaps": node_overlaps,
         "edge_label_overlaps": label_overlaps,
@@ -550,12 +566,9 @@ def audit_png(png_path: Path, width_mm: float, min_dpi: int) -> Dict[str, Any]:
 
             img = Image.open(str(png_path)).convert("RGB")
             arr = np.asarray(img)
-            # Non-white ink detection (RGB < 245 on any channel)
             ink = np.any(arr < 245, axis=2)
             ink_ratio = float(ink.mean())
-            border_ink = bool(
-                ink[:2, :].any() or ink[-2:, :].any() or ink[:, :2].any() or ink[:, -2:].any()
-            )
+            border_ink = bool(ink[:2, :].any() or ink[-2:, :].any() or ink[:, :2].any() or ink[:, -2:].any())
             info["ink_coverage_pct"] = round(ink_ratio * 100.0, 2)
             info["border_clipping_detected"] = border_ink
             if ink_ratio < 0.002:
@@ -580,7 +593,6 @@ def audit_pdf(pdf_path: Path) -> Dict[str, Any]:
     if not raw.startswith(b"%PDF-"):
         info["errors"].append("Invalid PDF header.")
         return info
-    # Check selectable text via fitz or pdftotext
     extracted = None
     if importlib.util.find_spec("fitz") is not None:
         try:
@@ -604,10 +616,115 @@ def audit_pdf(pdf_path: Path) -> Dict[str, Any]:
     return info
 
 
+def build_six_checkpoints(
+    dom_audit: Dict[str, Any],
+    png_audit: Optional[Dict[str, Any]],
+    pdf_audit: Optional[Dict[str, Any]],
+    export_res: Dict[str, Any],
+    val_data: Optional[Dict[str, Any]],
+    map_data: Optional[Dict[str, Any]],
+    preset: Dict[str, Any],
+) -> Dict[str, Dict[str, Any]]:
+    """Aggregate all objective checks into 6 structured publication checkpoints."""
+    # 1. Entities & Grounding
+    prov_pct = dom_audit.get("provenance_coverage_pct")
+    corpus_pct = (val_data.get("stats", {}).get("corpus_grounding_pct") if val_data else None)
+    cp1_status = "PASS"
+    if dom_audit["broken_images"] or (val_data and val_data.get("verdict") == "FAIL"):
+        cp1_status = "FAIL"
+    elif (prov_pct is not None and prov_pct < 100.0) or (corpus_pct is not None and corpus_pct < 100.0):
+        cp1_status = "WARN"
+
+    # 2. Polarity & Grammar
+    cp2_status = "FAIL" if dom_audit["polarity_violations"] else "PASS"
+
+    # 3. Spatial Layout & Collisions
+    border_clip = bool(png_audit and png_audit.get("border_clipping_detected"))
+    cp3_status = "PASS"
+    if dom_audit["node_overlaps"] or dom_audit["clipped_items"]:
+        cp3_status = "FAIL"
+    elif dom_audit["edge_label_overlaps"] or dom_audit["text_overflows"] or border_clip:
+        cp3_status = "WARN"
+
+    # 4. Legend & Data Parity
+    parity_exact = (map_data.get("parity_check", {}).get("exact_parity") if map_data else None)
+    cp4_status = "PASS"
+    if parity_exact is False:
+        cp4_status = "FAIL"
+    elif parity_exact is None and not dom_audit.get("has_legend_layer"):
+        cp4_status = "WARN"
+
+    # 5. Editable Source & Lineage
+    cp5_status = "PASS"
+    if dom_audit["selectable_text_count"] <= 0 or not dom_audit["xlink_intact"]:
+        cp5_status = "FAIL"
+    elif not dom_audit["layers_found"]:
+        cp5_status = "WARN"
+
+    # 6. Export & Journal Compliance
+    ps = dom_audit["print_scale_at_preset_width_mm"]
+    eff_font = ps.get("effective_min_font_pt")
+    eff_stroke = ps.get("effective_min_stroke_pt")
+    cp6_status = "PASS"
+    if (export_res["png"]["requested"] and not export_res["png"]["ok"]) or (png_audit and png_audit["errors"]) or (pdf_audit and pdf_audit["errors"]):
+        cp6_status = "FAIL"
+    elif (
+        (export_res["pdf"]["requested"] and not export_res["pdf"]["ok"])
+        or (eff_font is not None and eff_font < float(preset.get("min_font_pt", 5.0)))
+        or (eff_stroke is not None and eff_stroke < float(preset.get("min_stroke_pt", 0.5)) * 0.7)
+        or (png_audit and png_audit["warnings"])
+        or (pdf_audit and pdf_audit["warnings"])
+    ):
+        cp6_status = "WARN"
+
+    return {
+        "1_entities_and_grounding": {
+            "status": cp1_status,
+            "provenance_coverage_pct": prov_pct,
+            "corpus_grounding_pct": corpus_pct,
+            "broken_images": len(dom_audit["broken_images"]),
+        },
+        "2_polarity_and_grammar": {
+            "status": cp2_status,
+            "polarity_violations": len(dom_audit["polarity_violations"]),
+        },
+        "3_spatial_layout_and_collisions": {
+            "status": cp3_status,
+            "node_overlaps": len(dom_audit["node_overlaps"]),
+            "edge_label_overlaps": len(dom_audit["edge_label_overlaps"]),
+            "text_overflows": len(dom_audit["text_overflows"]),
+            "clipped_items": len(dom_audit["clipped_items"]),
+            "border_clipping_detected": border_clip,
+        },
+        "4_legend_and_data_parity": {
+            "status": cp4_status,
+            "has_legend_layer": dom_audit.get("has_legend_layer"),
+            "data_table_exact_parity": parity_exact,
+        },
+        "5_editable_source_and_lineage": {
+            "status": cp5_status,
+            "selectable_text_count": dom_audit["selectable_text_count"],
+            "layers_count": len(dom_audit["layers_found"]),
+            "xlink_intact": dom_audit["xlink_intact"],
+            "lineage_elements": dom_audit["grounded_elements"] + dom_audit["chart_lineage_elements"],
+        },
+        "6_export_and_journal_compliance": {
+            "status": cp6_status,
+            "effective_min_font_pt": eff_font,
+            "preset_min_font_pt": preset.get("min_font_pt"),
+            "effective_min_stroke_pt": eff_stroke,
+            "png_effective_dpi": png_audit.get("effective_dpi_at_preset") if png_audit else None,
+            "pdf_text_selectable": pdf_audit.get("text_selectable") if pdf_audit else None,
+        },
+    }
+
+
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Export editable SVG to PDF/PNG and run automated publication preflight QA.")
+    ap = argparse.ArgumentParser(description="Export editable SVG to PDF/PNG and run 6-checkpoint publication preflight QA.")
     ap.add_argument("--svg", required=True, help="Input editable SVG file.")
     ap.add_argument("--geometry", default=None, help="Optional layout_geometry.json from render_schematic.py.")
+    ap.add_argument("--validation", default=None, help="Optional spec_validation.json for corpus grounding checkpoint.")
+    ap.add_argument("--data-mapping", default=None, help="Optional *_data_mapping.json for legend parity checkpoint.")
     ap.add_argument("--out-png", default=None, help="Output high-DPI PNG path.")
     ap.add_argument("--out-pdf", default=None, help="Output vector PDF path.")
     ap.add_argument("--preset", default="nature_double", help="Journal preset key from references/journal_presets.json.")
@@ -624,6 +741,8 @@ def main() -> int:
     out_png = Path(args.out_png) if args.out_png else None
     out_pdf = Path(args.out_pdf) if args.out_pdf else None
     geom_path = Path(args.geometry) if args.geometry else None
+    val_data = json.loads(Path(args.validation).read_text(encoding="utf-8-sig")) if args.validation and Path(args.validation).exists() else None
+    map_data = json.loads(Path(args.data_mapping).read_text(encoding="utf-8-sig")) if args.data_mapping and Path(args.data_mapping).exists() else None
 
     export_res = export_svg(svg_path, out_png, out_pdf, width_mm, dpi)
     dom_audit = audit_svg_dom_and_geometry(svg_path, geom_path, preset)
@@ -643,12 +762,16 @@ def main() -> int:
         all_errors.extend(pdf_audit["errors"])
         all_warnings.extend(pdf_audit["warnings"])
 
+    checkpoints = build_six_checkpoints(dom_audit, png_audit, pdf_audit, export_res, val_data, map_data, preset)
     verdict = "FAIL" if all_errors else ("WARN" if all_warnings else "PASS")
     report = {
         "verdict": verdict,
         "svg": str(svg_path),
         "journal_preset": args.preset,
         "target_dpi": dpi,
+        "checkpoints": checkpoints,
+        "checkpoints_passed": sum(1 for c in checkpoints.values() if c["status"] == "PASS"),
+        "checkpoints_total": len(checkpoints),
         "export": export_res,
         "svg_audit": dom_audit,
         "png_audit": png_audit,

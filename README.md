@@ -1,51 +1,48 @@
-# `sci-diagram-forge` — Source-Bound Scientific Diagram Generation & Source-Preserving Editing Skill
+# `sci-diagram-forge` (v2) — Source-Bound Scientific Diagram Generation & XLink-Safe Editing Skill
 
-`sci-diagram-forge` is a deterministic, tool-backed Agent Skill designed for **publication-grade scientific schematic generation, source-data-bound figure redrawing, and non-destructive source-preserving SVG editing**.
+`sci-diagram-forge` is a deterministic, tool-backed Agent Skill for **publication-grade scientific schematic generation (`editable_relationship_schematic`), 10-type source-data-bound figure redrawing, and non-destructive xlink-safe source-preserving SVG editing**.
 
-Instead of asking an LLM to hallucinate biological pathways, guess raw SVG coordinates, or emit uneditable raster bitmaps, `sci-diagram-forge` enforces a verifiable end-to-end engineering pipeline:
+Instead of asking an LLM to hallucinate biological entities, guess raw SVG coordinates, or emit uneditable bitmaps, `sci-diagram-forge` v2 enforces a verifiable end-to-end engineering pipeline:
 
 ```
-Primary Source Files (PDF / CSV / XLSX / SVG / Office / Text)
+Primary Source Files (PDF text & tables / CSV / XLSX / SVG / Office / Text)
    │
-   ▼  [1] intake_inspect.py         (Read real files; never trust metadata labels; probe tools & fonts)
+   ▼  [1] intake_inspect.py         (SHA-256 hashing, PDF text+tables, CSV anomaly flags, SVG DOM/colors, fonts)
    │
-   ├──► Mode A: Editable Schematic  ──► diagram_spec.json ──► validate_spec.py (Hard Gate)
-   │                                                           └──► render_schematic.py (Layered SVG)
+   ├──► Mode A: Editable Schematic  ──► diagram_spec.json ──► validate_spec.py (Live Corpus Grounding + Polarity Gate)
+   │                                                           └──► render_schematic.py (Nested compartments, adaptive print scale)
    │
-   ├──► Mode B: Data-Bound Figure   ──► data_config.json  ──► render_data_figure.py (SVG fonttype=none / PDF 42 / PNG)
+   ├──► Mode B: 10-Type Data Figure ──► data_config.json  ──► render_data_figure.py (Multi-panel SVG fonttype=none + DOM lineage)
    │
-   └──► Mode C: Source-Preserving   ──► edit_ops.json     ──► edit_svg.py (In-place DOM patch + diff changelog)
+   └──► Mode C: XLink-Safe Editing  ──► edit_ops.json     ──► edit_svg.py (In-place schematic & chart SVG DOM patch + diff log)
    │
-   ▼  [2] export_and_check.py       (Multi-backend SVG->PDF/PNG + geometry/overlap/overflow/DPI/PDF-text QA)
+   ▼  [2] export_and_check.py       (Multi-backend SVG->PDF/PNG + 6-checkpoint automated publication QA)
    │
-   ▼  [3] build_result.py           (Dynamic output_contract assembly & artifact verification -> result.json)
+   ▼  [3] build_result.py           (Dynamic output_contract assembly, SHA-256 hashes & 6-checkpoint audit -> result.json)
 ```
 
 ---
 
-## Key Capabilities & Methodological Innovations
+## Key Capabilities & v2 Upgrades
 
-1. **Evidence-First Intake (`scripts/intake_inspect.py`)**:
-   - Extracts real text from PDFs (`pymupdf` → `pdftotext` → `pdfplumber` → `pypdf`, plus scanned-PDF OCR detection), exact schemas/categories/numeric ranges from CSV/TSV/XLSX tables, full layer/text/marker DOM trees from existing SVGs, and slide/document text from PPTX/DOCX via pure Python stdlib.
-   - Auto-discovers installed system fonts (`fc-list` / Windows Fonts / Matplotlib) and rendering backends.
-2. **Source-Bound Diagram IR & Hard Scientific Gate (`schemas/diagram_spec.schema.json`, `scripts/validate_spec.py`)**:
-   - Every node, edge, compartment, numeric value, unit, and annotation requires a `source_ref` (`file`, `locator`, `evidence`).
-   - Enforces polarity-to-glyph invariants from `references/relation_grammar.json`: negative regulation (`inhibits`, `represses`, `feedback_negative`) MUST use a perpendicular blunt **T-bar** (`tee_bar`) and never a pointed arrow; physical binding (`binds`) is strictly non-directional; containment uses compartment enclosures.
-   - Detects unresolved opposing relations on identical node pairs and verifies 100% category-to-legend parity against actual CSV/TSV/JSON data tables.
-3. **Deterministic Layered SVG Compiler (`scripts/render_schematic.py`)**:
+1. **Evidence-First Intake & SHA-256 Fingerprinting (`scripts/intake_inspect.py`)**:
+   - Computes SHA-256 hashes for every input file, extracts PDF full text **and structured PDF tables** (`pymupdf` → `pdfplumber` → `pdftotext` → `pypdf`, with scanned-PDF detection), detects tabular anomalies (missing values, mixed types, wide log-scale dynamic ranges), inspects existing SVG layers/texts/markers/hex colors, and auto-discovers installed Latin/CJK system fonts and export backends.
+2. **Live Corpus Grounding & Hard Polarity Gate (`schemas/diagram_spec.schema.json`, `scripts/validate_spec.py`)**:
+   - Every node, edge, compartment, quantitative value, unit, and annotation requires a `source_ref` (`file`, `locator`, `evidence`).
+   - **Live Corpus Grounding (`--intake` / `--strict-grounding`)**: Cross-checks node entity labels and quantitative values directly against extracted primary source text to catch hallucinated gene names, concentrations, or units before rendering.
+   - Enforces polarity-to-glyph invariants (`references/relation_grammar.json`): inhibition (`inhibits`, `represses`, `feedback_negative`, `indirect_inhibits`) MUST use a perpendicular blunt **T-bar** (`tee_bar`), activation uses pointed arrows, binding (`binds`) is strictly non-directional, and nested compartment `parent_id` references are checked for cycles.
+3. **Deterministic Layered SVG Schematic Compiler (`scripts/render_schematic.py`)**:
    - Pure Python stdlib—zero brittle external layout dependencies.
-   - Supports `hierarchical` (`LR`/`TB`), compartment-grouped `swimlane` (e.g., Extracellular → Plasma Membrane → Cytosol → Nucleus), `multi_panel` (`A`/`B`/`C`), and `explicit` layouts.
-   - Accurate mixed Latin/Greek/CJK text width estimation & multi-line wrapping (`scripts/font_utils.py`) to prevent box overflow.
-   - Port-distributed edge anchors, obstacle-avoiding perimeter bypass gutters for long-span and feedback loops, SVG 1.1-compatible per-color `<marker>` definitions, auto-synced legend reflecting only active roles/relations, and embedded `data-source-*` provenance attributes on every semantic `<g>`.
-4. **Non-Destructive Source-Preserving SVG Editor (`scripts/edit_svg.py`)**:
-   - Patches existing SVGs in-place via declarative JSON operations (`update_text`, `replace_marker`, `update_style`, `update_attr`, `move_element`, `resize_box`, `remove_element`, `add_*`, `sync_data_legend`).
-   - Preserves untouched layers, IDs, coordinates, and styles (>95% XML preservation in tests), automatically expands parent `<rect>` boxes to prevent label overflow after text edits, and outputs a full before/after `edit_changelog.json`.
-5. **Source-Data-Bound Editable Figure Engine (`scripts/render_data_figure.py`)**:
-   - Generates `bar`, `grouped_bar`, `line`, and `scatter` figures directly from real CSV/TSV/XLSX/JSON files with `svg.fonttype = 'none'` (editable `<text>`) and `pdf.fonttype = 42` (selectable TrueType PDF text).
-   - Colorblind-safe Okabe-Ito / NPG / AAAS palettes, automatic title wrapping, and programmatic `data_mapping.json` parity checks. Updating the data table and re-running updates axes, curves, and legends synchronously.
-6. **Closed-Loop Multi-Backend Export & Preflight QA (`scripts/export_and_check.py`)**:
-   - Auto-cascades across `inkscape` → `rsvg-convert` → `cairosvg` → headless `chromium`/`chrome`/`msedge` → `playwright` → `pymupdf` → `pdftoppm`.
-   - Performs four objective audits: SVG editability & polarity-marker DOM check, bounding-box node/edge-label collision & text-overflow detection, rendered PNG pixel/DPI/blank/border-clipping inspection, and PDF selectable-text + journal print-scale compliance check (`references/journal_presets.json`).
+   - Supports **true recursive nested compartments** (`parent_id`), double-bilayer `membrane` and double-dashed `nucleus` visual accents, subtle SVG `<filter id="card-shadow">` elevation, circular `step`/`badge` corner markers, quantitative `values` pill badges, perpendicular curve separation for parallel/reciprocal edges, and **adaptive print-scale typography & stroke convergence** so `effective_min_font_pt >= preset.min_font_pt` with zero print-scale warnings.
+4. **10-Type Multi-Panel Source-Data Figure Engine (`scripts/render_data_figure.py`)**:
+   - Supports both flat single-panel configs and multi-panel `panels[]` grids across **10 scientific chart types**: `bar`, `grouped_bar`, `stacked_bar`, `line`, `scatter`, `box`, `violin`, `heatmap`, `volcano`, and `dotplot`.
+   - Generates `svg.fonttype = 'none'` (editable `<text>`), `pdf.fonttype = 42` (selectable TrueType), and ≥300 DPI PNG/EPS/TIFF, with jittered raw-point overlays (`show_points`), group sample sizes (`show_n`), explicit `error_definition`, source-grounded significance brackets, SHA-256 source hashing, and **xlink-safe `data-source-*` SVG DOM lineage injection**.
+5. **Non-Destructive XLink-Safe SVG Editor (`scripts/edit_svg.py`)**:
+   - Registers both SVG and `xlink` namespaces (`http://www.w3.org/1999/xlink`) so editing external Matplotlib/ggplot2 SVGs preserves `<use xlink:href>` scatter markers and `<image xlink:href>` heatmaps/colorbars intact.
+   - Supports `update_text` (with `auto_expand_box`), `replace_text`, `replace_marker`, `replace_color`, `apply_journal_style`, `set_transparent_background`, `update_style`, `update_attr`, `move_element`, `resize_box`, `remove_element`, `add_*`, `sync_data_legend`, and `verify_legend_against_table`, emitting full before/after `edit_changelog.json`.
+6. **6-Checkpoint Multi-Backend Export & Preflight QA (`scripts/export_and_check.py`)**:
+   - Cascades across `inkscape` → `rsvg-convert` → `cairosvg` → headless `chromium`/`chrome`/`msedge` → `playwright` → `pymupdf` → `pdftoppm`.
+   - Evaluates 6 structured checkpoints: (1) Entities & Grounding, (2) Polarity & Grammar, (3) Spatial Layout & Collisions, (4) Legend & Data Parity, (5) Editable Source & Lineage (including `xlink` integrity), and (6) Export & Journal Compliance (print font/stroke pt, effective DPI, non-blank PNG, selectable PDF text).
 
 ---
 
@@ -53,58 +50,50 @@ Primary Source Files (PDF / CSV / XLSX / SVG / Office / Text)
 
 | Path | Role |
 |---|---|
-| `SKILL.md` | Agent-facing Skill manifest (YAML frontmatter + concise execution workflow) |
-| `README.md` | Full documentation, installation, CLI usage, verification evidence, boundaries |
-| `schemas/diagram_spec.schema.json` | JSON Schema for Source-Bound Diagram IR |
-| `schemas/edit_ops.schema.json` | JSON Schema for Source-Preserving SVG Patch Ops |
+| `SKILL.md` | Agent-facing Skill manifest (YAML frontmatter + concise v2 workflow) |
+| `README.md` | Full documentation, architecture, verified self-test results, boundaries |
+| `schemas/diagram_spec.schema.json` | JSON Schema for Source-Bound Diagram IR (nested compartments, badges, values) |
+| `schemas/edit_ops.schema.json` | JSON Schema for XLink-Safe Source-Preserving SVG Patch Ops |
 | `references/relation_grammar.json` | Standardized node shapes, edge polarities, SVG markers, and invariants |
 | `references/palettes.json` | Okabe-Ito (colorblind-safe), Nature NPG, Science AAAS, and Cell soft palettes |
 | `references/journal_presets.json` | Print width (mm), DPI, font pt, stroke pt specs for Nature/Cell/Science/IEEE/Grant/Slide |
-| `references/troubleshooting.md` | Recovery playbooks for missing sources, conflicts, scanned PDFs, fonts, and renderers |
+| `references/troubleshooting.md` | Recovery playbooks for missing sources, conflicts, scanned PDFs, fonts, renderers |
 | `scripts/font_utils.py` | System font discovery (`fc-list`/Windows/Matplotlib) & Latin/CJK width/wrap metrics |
-| `scripts/intake_inspect.py` | Evidence-first inspector for PDF, CSV/TSV/XLSX, SVG, JSON, PPTX/DOCX |
-| `scripts/validate_spec.py` | Provenance, polarity-invariant, contradiction, and data-legend parity gate |
-| `scripts/render_schematic.py` | Deterministic layered SVG schematic compiler (stdlib-only) |
-| `scripts/edit_svg.py` | Non-destructive source-preserving SVG DOM patcher & diff logger (stdlib-only) |
-| `scripts/render_data_figure.py` | Source-data-bound editable chart generator (Matplotlib vector text + parity check) |
-| `scripts/export_and_check.py` | Multi-backend SVG→PDF/PNG exporter & automated geometric/visual/journal QA |
+| `scripts/intake_inspect.py` | Evidence-first inspector (SHA-256, PDF text+tables, CSV anomalies, SVG DOM/colors) |
+| `scripts/validate_spec.py` | Provenance, live corpus grounding, polarity-invariant, cycle & legend parity gate |
+| `scripts/render_schematic.py` | Deterministic layered SVG schematic compiler (adaptive print scale, stdlib-only) |
+| `scripts/edit_svg.py` | Non-destructive xlink-safe SVG DOM patcher & diff logger (schematics + charts) |
+| `scripts/render_data_figure.py` | 10-type multi-panel data figure generator with SVG `data-source-*` DOM lineage |
+| `scripts/export_and_check.py` | Multi-backend SVG→PDF/PNG exporter & 6-checkpoint automated preflight QA |
 | `scripts/build_result.py` | Dynamic `/input/case.json` `output_contract` assembler & artifact verifier |
-| `scripts/self_test.py` | Reproducible end-to-end & failure-injection verification suite |
+| `scripts/self_test.py` | Reproducible 8-part end-to-end & adversarial failure-injection verification suite |
 | `examples/` | Clearly labeled synthetic illustrative inputs, editable SVG, and output sample |
-
----
-
-## Dependencies & Environment Requirements
-
-- **Core Pipeline (Mode A, Mode C, Intake, Validation, Result Assembly)**: Python `3.9+` standard library only (zero mandatory third-party packages).
-- **Data-Bound Charts (Mode B)**: `matplotlib`, `numpy` (and optional `pandas`/`openpyxl` for `.xlsx`).
-- **PDF / Visual Export & Inspection (auto-detected with graceful fallbacks)**:
-  - PDF extraction: `pymupdf` (`fitz`), `pdftotext`, `pdfplumber`, or `pypdf` (plus `pdftoppm` + `tesseract` for scanned PDFs).
-  - SVG → PDF/PNG export: any ONE of `inkscape`, `rsvg-convert`, `cairosvg`, headless `chromium`/`google-chrome`/`msedge`, `playwright`, or `pymupdf` (`fitz`).
-  - Pixel visual audit: `Pillow` (`PIL`) + `numpy` (falls back to pure-Python PNG header DPI check if absent).
-  - Font discovery: `fc-list` (Linux/macOS; install `fonts-liberation`, `fonts-dejavu-core`, `fonts-noto-cjk` for full Latin + CJK coverage).
 
 ---
 
 ## Quick Start & Self-Verification
 
-Run the full automated self-test suite (exercises Mode A, Mode B + live CSV update redraw, Mode C source-preserving edit, 4 adversarial failure-injection gates, dynamic contract assembly, and Harbor UTF-8/size/file-count compliance):
+Run the full automated v2 verification suite:
 
 ```bash
 python3 scripts/self_test.py
 ```
 
-### Verified Local Self-Test Summary (Synthetic Suite)
-- **Intake Inspection**: Parsed text, CSV schema/categories, and `case.json` contract cleanly (`PASS`).
-- **Mode A (Biological Mechanism Schematic)**: 100% provenance coverage (20/20 elements grounded), `0` polarity violations, `0` node overlaps, `0` edge-label overlaps, `0` text overflows, `44` selectable SVG `<text>` nodes, exported `391.1 DPI` PNG (`border_clipping=false`) and vector PDF (`854` selectable chars).
-- **Mode B (Data-Bound Redraw)**: Verified exact 2-arm → 3-arm CSV update triggers automatic redraw with `exact_parity: true` and editable `svg.fonttype='none'` / `pdf.fonttype=42`.
-- **Mode C (Source-Preserving Edit)**: Applied 3 in-place operations (`update_text` with auto-box expansion, `replace_marker`, `sync_data_legend`) while preserving **97.83%** of untouched XML elements.
-- **Failure-Injection Gates (`4/4 caught`)**: Confirmed `validate_spec.py` deterministically rejects (1) missing `source_ref`, (2) negative polarity forced to pointed arrow, (3) CSV-to-legend category mismatch, and (4) unlabeled opposing edges on the same pair.
+### Verified Local Self-Test Summary (Synthetic v2 Suite)
+- **0. Intake Inspection v2**: `5/5` files parsed and SHA-256 hashed cleanly (`PASS`).
+- **1. Mode A (Nested Compartments + Step Badges + Adaptive Print Scale)**: `100.0%` provenance & `100.0%` live corpus grounding, **`verdict: PASS` (`6/6` checkpoints PASS, zero warnings)**, `effective_min_font_pt: 5.21pt` (≥ `5.0pt` Nature double-column min), `0` node overlaps, `0` polarity violations, exported vector PDF & high-DPI PNG.
+- **2. Mode B (10-Type Multi-Panel Data Figure & Live CSV Update)**: Verified flat 2→3 category CSV update redraw (`exact_parity: true`) AND 2-panel `grouped_bar` (strip points + significance bracket) + `heatmap` with `17` SVG glyph groups stamped with `data-source-sha256` and intact `xlink:href`.
+- **3. Mode C (XLink-Safe Source-Preserving Editing)**: Applied 4 ops on schematic SVG + 4 ops (`replace_text`, `replace_color`, `set_transparent_background`, `verify_legend_against_table`) on Matplotlib multi-panel heatmap SVG while preserving `<image xlink:href>` and `<use xlink:href>` with zero `ns1:href` corruption.
+- **4. CJK Multi-Panel Schematic**: `verdict: PASS` (`needs_cjk: true`, `0` node overlaps).
+- **5. Adversarial Failure-Injection Gates (`5/5 caught`)**: Deterministically rejects missing `source_ref`, negative polarity forced to arrow, CSV-to-legend mismatch, unlabeled opposing edges, and hallucinated gene/concentration (`FAKEGENE99` / `999 mM`) via `--strict-grounding`.
+- **6–7. Contract Assembly & Harbor Package Audit**: `contract_check.all_verified == true`; `27/50` UTF-8 text files (`389 KB / 2 MB`), zero symlinks, zero binaries.
 
 ---
 
-## Scope Boundaries & Limitations
+## Dependencies & Scope Boundaries
 
-- **In Scope**: Scientific workflows, biological/chemical/physical mechanism schematics, hierarchical/modular architectures, source-data-bound publication plots, in-place SVG editing, and publication preflight checks.
-- **Out of Scope**: Statistical hypothesis testing / model selection, artistic cover/poster illustration, and manuscript prose writing.
-- **Known Limits**: Very dense graphs (>35 nodes in a single flat panel) should be split into `panels` (`A`/`B`/`C`) for print legibility; scanned image-only PDFs require OCR (`tesseract`) or visual inspection; rasterizing CJK labels on Linux containers requires an installed CJK font (`Noto Sans CJK SC` or `WenQuanYi Micro Hei`), otherwise `export_and_check.py` explicitly logs a warning.
+- **Core Pipeline (Mode A, Mode C, Intake, Validation, Result Assembly)**: Python `3.9+` stdlib only.
+- **Mode B Data Figures**: `matplotlib`, `numpy` (optional `pandas`/`openpyxl` for `.xlsx`).
+- **Export Backends (auto-cascaded)**: any ONE of `inkscape`, `rsvg-convert`, `cairosvg`, headless `chromium`/`chrome`/`msedge`, `playwright`, or `pymupdf` (`fitz`).
+- **In Scope**: Scientific workflows, biological/chemical/physical mechanism schematics, hierarchical/modular architectures, source-data-bound publication plots, in-place SVG editing, and 6-checkpoint preflight QA.
+- **Out of Scope**: Statistical hypothesis testing, artistic cover/poster illustration, and manuscript prose writing.

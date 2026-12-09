@@ -92,6 +92,8 @@
           "label": { "type": "string", "minLength": 1 },
           "subtitle": { "type": "string" },
           "role": { "type": "string" },
+          "step": { "type": ["integer", "string"], "description": "Optional workflow step number rendered as a circular corner badge." },
+          "badge": { "type": "string", "description": "Optional short modification/status badge (e.g., P, Ub, +) on node corner." },
           "compartment_id": { "type": "string" },
           "panel_id": { "type": "string" },
           "rank": { "type": "integer", "minimum": 0 },

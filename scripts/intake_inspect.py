@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
-"""Evidence-first intake inspector for scientific diagram cases.
+"""Evidence-first intake inspector (v2) for scientific diagram & chart cases.
 
-Reads /input/case.json, task.md, environment/resources.yaml, and extracts REAL content
-from attached PDFs, CSV/TSV/XLSX tables, JSON/YAML specs, existing SVG/XML sources,
-and Office documents without assuming facts from domain labels.
+Reads /input/case.json, task.md, environment/resources.yaml, hashes every source file
+(SHA-256), extracts real PDF text & tables (detecting scanned PDFs), profiles CSV/TSV/XLSX
+tables (missing values, scale spans, entity variants), inspects existing SVG DOMs & Office
+documents, and probes available fonts and rendering backends.
 """
 
 from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import importlib.util
 import json
-import os
+import math
 import re
 import shutil
 import subprocess
@@ -27,43 +29,24 @@ sys.path.insert(0, str(SCRIPT_DIR))
 from font_utils import discover_system_fonts  # noqa: E402
 
 
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
 def probe_environment() -> Dict[str, Any]:
-    """Detect available CLI and Python tools in the runtime container."""
     cli_tools = [
-        "inkscape",
-        "rsvg-convert",
-        "chromium",
-        "chromium-browser",
-        "google-chrome",
-        "libreoffice",
-        "soffice",
-        "pdftotext",
-        "pdftoppm",
-        "pdfinfo",
-        "tesseract",
-        "xelatex",
-        "pdflatex",
-        "gs",
-        "fc-list",
-        "dot",
+        "inkscape", "rsvg-convert", "chromium", "chromium-browser", "google-chrome",
+        "libreoffice", "soffice", "pdftotext", "pdftoppm", "pdfinfo",
+        "tesseract", "xelatex", "pdflatex", "gs", "fc-list", "dot",
     ]
     py_mods = [
-        "matplotlib",
-        "numpy",
-        "pandas",
-        "scipy",
-        "PIL",
-        "cairosvg",
-        "fitz",
-        "pdfplumber",
-        "pypdf",
-        "openpyxl",
-        "lxml",
-        "playwright",
-        "yaml",
-        "jsonschema",
-        "pptx",
-        "docx",
+        "matplotlib", "numpy", "pandas", "scipy", "PIL", "cairosvg",
+        "fitz", "pdfplumber", "pypdf", "openpyxl", "lxml", "playwright",
+        "yaml", "jsonschema", "pptx", "docx",
     ]
     return {
         "python_version": sys.version.split()[0],
@@ -73,8 +56,7 @@ def probe_environment() -> Dict[str, Any]:
     }
 
 
-def extract_pdf(path: Path, max_chars: int = 30000) -> Dict[str, Any]:
-    """Extract real text and page counts from a PDF using best available tool."""
+def extract_pdf(path: Path, max_chars: int = 45000) -> Dict[str, Any]:
     info: Dict[str, Any] = {
         "kind": "pdf",
         "path": str(path),
@@ -82,10 +64,10 @@ def extract_pdf(path: Path, max_chars: int = 30000) -> Dict[str, Any]:
         "extractor": None,
         "pages": 0,
         "page_texts": [],
+        "tables_preview": [],
         "truncated": False,
         "warnings": [],
     }
-    # 1. Try PyMuPDF (fitz)
     if importlib.util.find_spec("fitz") is not None:
         try:
             import fitz  # type: ignore
@@ -101,30 +83,32 @@ def extract_pdf(path: Path, max_chars: int = 30000) -> Dict[str, Any]:
                     info["truncated"] = True
                 info["page_texts"].append({"page": idx, "chars": len(txt), "text": txt})
                 total += len(txt)
+                # Extract tables if PyMuPDF supports find_tables
+                if hasattr(page, "find_tables") and len(info["tables_preview"]) < 6:
+                    try:
+                        tf = page.find_tables()
+                        for tb in (tf.tables if tf else [])[:2]:
+                            rows = tb.extract()
+                            if rows:
+                                info["tables_preview"].append({"page": idx, "rows": rows[:10]})
+                    except Exception:
+                        pass
                 if info["truncated"]:
                     break
             doc.close()
             if sum(p["chars"] for p in info["page_texts"]) < 40 and info["pages"] > 0:
-                info["warnings"].append("PDF appears scanned/image-only; consider OCR via pdftoppm + tesseract.")
+                info["warnings"].append("PDF appears scanned/image-only; run pdftoppm + tesseract OCR.")
             return info
         except Exception as exc:
             info["warnings"].append(f"pymupdf failed: {exc}")
 
-    # 2. Try pdftotext CLI
     pdftotext = shutil.which("pdftotext")
     if pdftotext:
         try:
-            proc = subprocess.run(
-                [pdftotext, "-layout", str(path), "-"],
-                capture_output=True,
-                text=True,
-                timeout=30,
-                check=False,
-            )
+            proc = subprocess.run([pdftotext, "-layout", str(path), "-"], capture_output=True, text=True, timeout=30, check=False)
             if proc.returncode == 0:
                 info["extractor"] = "pdftotext"
-                raw_pages = proc.stdout.split("\x0c")
-                pages = [p.strip() for p in raw_pages if p.strip()]
+                pages = [p.strip() for p in proc.stdout.split("\x0c") if p.strip()]
                 info["pages"] = len(pages)
                 total = 0
                 for idx, txt in enumerate(pages, start=1):
@@ -136,12 +120,11 @@ def extract_pdf(path: Path, max_chars: int = 30000) -> Dict[str, Any]:
                     if info["truncated"]:
                         break
                 if not pages:
-                    info["warnings"].append("pdftotext extracted empty text; PDF may be scanned/image-only.")
+                    info["warnings"].append("pdftotext returned empty text; PDF may be scanned/image-only.")
                 return info
         except Exception as exc:
             info["warnings"].append(f"pdftotext failed: {exc}")
 
-    # 3. Try pdfplumber or pypdf
     for mod_name in ("pdfplumber", "pypdf"):
         if importlib.util.find_spec(mod_name) is not None:
             try:
@@ -159,6 +142,10 @@ def extract_pdf(path: Path, max_chars: int = 30000) -> Dict[str, Any]:
                                 info["truncated"] = True
                             info["page_texts"].append({"page": idx, "chars": len(txt), "text": txt})
                             total += len(txt)
+                            if len(info["tables_preview"]) < 6:
+                                for tb in (page.extract_tables() or [])[:2]:
+                                    if tb:
+                                        info["tables_preview"].append({"page": idx, "rows": tb[:10]})
                             if info["truncated"]:
                                 break
                         return info
@@ -187,42 +174,70 @@ def extract_pdf(path: Path, max_chars: int = 30000) -> Dict[str, Any]:
 
 
 def extract_tabular(path: Path) -> Dict[str, Any]:
-    """Inspect CSV/TSV/XLSX tables: exact columns, row counts, category values, numeric stats."""
     ext = path.suffix.lower()
     result: Dict[str, Any] = {"kind": "table", "path": str(path), "format": ext.lstrip("."), "sheets": [], "warnings": []}
 
     def summarize_rows(name: str, headers: List[str], rows: List[Dict[str, Any]]) -> Dict[str, Any]:
         col_stats: Dict[str, Any] = {}
+        anomalies: List[str] = []
         for col in headers:
             vals = [r.get(col, "") for r in rows]
-            non_empty = [v for v in vals if v is not None and str(v).strip() != ""]
-            nums: List[float] = []
-            for v in non_empty:
+            missing_rows = []
+            non_empty = []
+            for ridx, v in enumerate(vals, start=2):
+                s = "" if v is None else str(v).strip()
+                if not s or s.lower() in ("na", "n/a", "nan", "null", "none"):
+                    missing_rows.append(ridx)
+                else:
+                    non_empty.append((ridx, s))
+            nums = []
+            non_nums = []
+            for ridx, s in non_empty:
                 try:
-                    nums.append(float(str(v).replace(",", "").strip()))
+                    fv = float(s.replace(",", ""))
+                    if not (math.isnan(fv) or math.isinf(fv)):
+                        nums.append((ridx, fv))
+                    else:
+                        non_nums.append((ridx, s))
                 except ValueError:
-                    pass
-            if non_empty and len(nums) == len(non_empty):
+                    non_nums.append((ridx, s))
+            if nums and len(nums) >= max(1, int(0.8 * len(non_empty))):
+                vs = sorted(v for _, v in nums)
+                pos = [v for v in vs if v > 0]
+                span = round(max(pos) / min(pos), 2) if (len(pos) >= 2 and min(pos) > 0) else None
+                if non_nums:
+                    anomalies.append(f"Column '{col}' has mixed non-numeric values: {non_nums[:5]}")
+                if missing_rows:
+                    anomalies.append(f"Column '{col}' has {len(missing_rows)} missing value(s) at rows {missing_rows[:8]}")
+                if span and span >= 1000:
+                    anomalies.append(f"Column '{col}' spans {span}x across positive values; consider log scale.")
                 col_stats[col] = {
                     "type": "numeric",
-                    "count": len(nums),
-                    "min": min(nums),
-                    "max": max(nums),
-                    "mean": round(sum(nums) / len(nums), 6),
+                    "count": len(vs),
+                    "missing_count": len(missing_rows),
+                    "min": vs[0],
+                    "max": vs[-1],
+                    "mean": round(sum(vs) / len(vs), 6),
+                    "positive_span_ratio": span,
                 }
             else:
-                uniq = sorted({str(v).strip() for v in non_empty})
+                counts: Dict[str, int] = {}
+                for _, s in non_empty:
+                    counts[s] = counts.get(s, 0) + 1
                 col_stats[col] = {
                     "type": "categorical",
                     "count": len(non_empty),
-                    "unique_count": len(uniq),
-                    "unique_values": uniq[:30],
+                    "missing_count": len(missing_rows),
+                    "unique_count": len(counts),
+                    "unique_values": sorted(counts.keys())[:30],
+                    "value_counts": dict(list(counts.items())[:25]),
                 }
         return {
             "sheet": name,
             "columns": headers,
             "row_count": len(rows),
             "column_stats": col_stats,
+            "anomalies": anomalies,
             "sample_rows": rows[:10],
         }
 
@@ -234,8 +249,7 @@ def extract_tabular(path: Path) -> Dict[str, Any]:
                 f.seek(0)
                 if ext == ".csv":
                     try:
-                        dialect = csv.Sniffer().sniff(sample, delimiters=",;\t")
-                        delim = dialect.delimiter
+                        delim = csv.Sniffer().sniff(sample, delimiters=",;\t").delimiter
                     except csv.Error:
                         delim = ","
                 reader = csv.DictReader(f, delimiter=delim)
@@ -258,11 +272,11 @@ def extract_tabular(path: Path) -> Dict[str, Any]:
                     if not all_rows:
                         continue
                     headers = [str(c).strip() if c is not None else f"col_{i}" for i, c in enumerate(all_rows[0])]
-                    dict_rows = []
-                    for r in all_rows[1:]:
-                        if all(v is None for v in r):
-                            continue
-                        dict_rows.append({headers[i]: (r[i] if i < len(r) else None) for i in range(len(headers))})
+                    dict_rows = [
+                        {headers[i]: (r[i] if i < len(r) else None) for i in range(len(headers))}
+                        for r in all_rows[1:]
+                        if any(v is not None for v in r)
+                    ]
                     result["sheets"].append(summarize_rows(sheet_name, headers, dict_rows))
                 wb.close()
                 return result
@@ -276,7 +290,7 @@ def extract_tabular(path: Path) -> Dict[str, Any]:
                 for sheet_name in xls.sheet_names:
                     df = xls.parse(sheet_name)
                     headers = [str(c) for c in df.columns]
-                    dict_rows = df.fillna("").to_dict(orient="records")
+                    dict_rows = df.where(df.notna(), None).to_dict(orient="records")
                     result["sheets"].append(summarize_rows(sheet_name, headers, dict_rows))
                 return result
             except Exception as exc:
@@ -286,7 +300,6 @@ def extract_tabular(path: Path) -> Dict[str, Any]:
 
 
 def extract_svg_dom(path: Path) -> Dict[str, Any]:
-    """Inspect an existing SVG file for source-preserving editing."""
     info: Dict[str, Any] = {
         "kind": "svg",
         "path": str(path),
@@ -295,20 +308,20 @@ def extract_svg_dom(path: Path) -> Dict[str, Any]:
         "height": None,
         "layers": [],
         "markers": [],
+        "colors": [],
         "text_elements": [],
         "element_counts": {},
         "fonts_referenced": [],
         "warnings": [],
     }
     try:
-        tree = ET.parse(str(path))
-        root = tree.getroot()
+        root = ET.parse(str(path)).getroot()
         info["viewBox"] = root.attrib.get("viewBox")
         info["width"] = root.attrib.get("width")
         info["height"] = root.attrib.get("height")
         counts: Dict[str, int] = {}
         fonts = set()
-
+        colors = set()
         for elem in root.iter():
             tag = elem.tag.split("}")[-1]
             counts[tag] = counts.get(tag, 0) + 1
@@ -319,22 +332,25 @@ def extract_svg_dom(path: Path) -> Dict[str, Any]:
             m = re.search(r"font-family\s*:\s*([^;]+)", style)
             if m:
                 fonts.add(m.group(1).strip())
+            for attr in ("fill", "stroke"):
+                v = elem.attrib.get(attr, "")
+                if v.startswith("#"):
+                    colors.add(v.upper())
+            for hx in re.findall(r"#[0-9a-fA-F]{6}", style):
+                colors.add(hx.upper())
             if tag == "g" and elem.attrib.get("id"):
                 info["layers"].append({"id": elem.attrib["id"], "child_count": len(list(elem))})
             elif tag == "marker" and elem.attrib.get("id"):
                 info["markers"].append(elem.attrib["id"])
             elif tag == "text":
                 full_text = "".join(elem.itertext()).strip()
-                info["text_elements"].append(
-                    {
-                        "id": elem.attrib.get("id"),
-                        "x": elem.attrib.get("x"),
-                        "y": elem.attrib.get("y"),
-                        "text": full_text,
-                    }
-                )
+                if full_text:
+                    info["text_elements"].append(
+                        {"id": elem.attrib.get("id"), "x": elem.attrib.get("x"), "y": elem.attrib.get("y"), "text": full_text}
+                    )
         info["element_counts"] = counts
         info["fonts_referenced"] = sorted(fonts)
+        info["colors"] = sorted(colors)[:30]
         if not info["text_elements"]:
             info["warnings"].append("SVG contains 0 <text> elements (text may have been converted to paths).")
     except Exception as exc:
@@ -343,7 +359,6 @@ def extract_svg_dom(path: Path) -> Dict[str, Any]:
 
 
 def extract_office_zip(path: Path) -> Dict[str, Any]:
-    """Extract text from PPTX or DOCX using pure stdlib zipfile + XML parsing."""
     ext = path.suffix.lower()
     info: Dict[str, Any] = {"kind": ext.lstrip("."), "path": str(path), "sections": [], "warnings": []}
     try:
@@ -353,8 +368,7 @@ def extract_office_zip(path: Path) -> Dict[str, Any]:
                 n for n in names if n == "word/document.xml"
             ]
             for t in targets:
-                xml_bytes = zf.read(t)
-                root = ET.fromstring(xml_bytes)
+                root = ET.fromstring(zf.read(t))
                 texts = [e.text.strip() for e in root.iter() if e.tag.endswith("}t") and e.text and e.text.strip()]
                 info["sections"].append({"part": t, "text": " ".join(texts)})
     except Exception as exc:
@@ -362,20 +376,18 @@ def extract_office_zip(path: Path) -> Dict[str, Any]:
     return info
 
 
-def extract_text_file(path: Path, max_chars: int = 20000) -> Dict[str, Any]:
+def extract_text_file(path: Path, max_chars: int = 25000) -> Dict[str, Any]:
     raw = path.read_text(encoding="utf-8", errors="replace")
-    truncated = len(raw) > max_chars
-    content = raw[:max_chars]
     info: Dict[str, Any] = {
         "kind": path.suffix.lower().lstrip(".") or "text",
         "path": str(path),
         "chars": len(raw),
-        "truncated": truncated,
-        "preview": content,
+        "truncated": len(raw) > max_chars,
+        "preview": raw[:max_chars],
     }
     if path.suffix.lower() == ".json":
         try:
-            parsed = json.loads(raw)
+            parsed = json.loads(raw.lstrip("\ufeff"))
             if isinstance(parsed, dict):
                 info["top_level_keys"] = list(parsed.keys())
         except Exception as exc:
@@ -384,7 +396,6 @@ def extract_text_file(path: Path, max_chars: int = 20000) -> Dict[str, Any]:
 
 
 def inspect_case(input_dir: Path, resources_yaml: Optional[Path] = None) -> Dict[str, Any]:
-    """Inventory and inspect all input files and detect case requirements."""
     report: Dict[str, Any] = {
         "input_dir": str(input_dir),
         "case_id": None,
@@ -392,12 +403,12 @@ def inspect_case(input_dir: Path, resources_yaml: Optional[Path] = None) -> Dict
         "output_contract": None,
         "task_md_excerpt": None,
         "resources_yaml_text": None,
+        "source_hashes": {},
         "files": [],
         "detected_modes": [],
         "environment": probe_environment(),
         "warnings": [],
     }
-
     if not input_dir.exists():
         report["warnings"].append(f"Input directory does not exist: {input_dir}")
         return report
@@ -418,9 +429,7 @@ def inspect_case(input_dir: Path, resources_yaml: Optional[Path] = None) -> Dict
             break
 
     res_candidates = [resources_yaml] if resources_yaml else [
-        Path("environment/resources.yaml"),
-        Path("/environment/resources.yaml"),
-        input_dir / "resources.yaml",
+        Path("environment/resources.yaml"), Path("/environment/resources.yaml"), input_dir / "resources.yaml",
     ]
     for rc in res_candidates:
         if rc and rc.exists():
@@ -433,7 +442,9 @@ def inspect_case(input_dir: Path, resources_yaml: Optional[Path] = None) -> Dict
     for fpath in sorted(p for p in input_dir.rglob("*") if p.is_file()):
         rel = fpath.relative_to(input_dir).as_posix()
         ext = fpath.suffix.lower()
-        entry: Dict[str, Any] = {"relative_path": rel, "size_bytes": fpath.stat().st_size, "ext": ext}
+        fhash = sha256_file(fpath)
+        report["source_hashes"][rel] = {"sha256": fhash, "size_bytes": fpath.stat().st_size}
+        entry: Dict[str, Any] = {"relative_path": rel, "size_bytes": fpath.stat().st_size, "sha256": fhash, "ext": ext}
         if ext == ".pdf":
             has_pdf = True
             entry["extracted"] = extract_pdf(fpath)
@@ -448,7 +459,7 @@ def inspect_case(input_dir: Path, resources_yaml: Optional[Path] = None) -> Dict
         elif ext in (".json", ".yaml", ".yml", ".md", ".txt", ".xml", ".drawio", ".py", ".tex"):
             entry["extracted"] = extract_text_file(fpath)
         else:
-            entry["extracted"] = {"kind": "binary_or_other", "note": "Inspect with domain-specific tool if required."}
+            entry["extracted"] = {"kind": "binary_or_other"}
         report["files"].append(entry)
 
     if has_svg:
@@ -469,20 +480,19 @@ def write_markdown_summary(report: Dict[str, Any], out_md: Path) -> None:
         f"- **Detected workflow modes**: `{', '.join(report.get('detected_modes', []))}`",
         f"- **Total files found**: {len(report.get('files', []))}",
         "",
-        "## Input Files",
+        "## Input Files & SHA-256 Versions",
     ]
     for f in report.get("files", []):
         ext_info = f.get("extracted", {})
         kind = ext_info.get("kind", f["ext"])
-        detail = ""
+        detail = f"sha256=`{f.get('sha256', '')[:12]}...`"
         if kind == "pdf":
-            detail = f"pages={ext_info.get('pages')}, extractor={ext_info.get('extractor')}"
-        elif kind == "table":
-            sheets = ext_info.get("sheets", [])
-            if sheets:
-                detail = f"sheets={len(sheets)}, cols={sheets[0].get('columns')}, rows={sheets[0].get('row_count')}"
+            detail += f", pages={ext_info.get('pages')}, tables={len(ext_info.get('tables_preview', []))}, extractor={ext_info.get('extractor')}"
+        elif kind == "table" and ext_info.get("sheets"):
+            s0 = ext_info["sheets"][0]
+            detail += f", cols={s0.get('columns')}, rows={s0.get('row_count')}"
         elif kind == "svg":
-            detail = f"viewBox={ext_info.get('viewBox')}, layers={len(ext_info.get('layers', []))}, texts={len(ext_info.get('text_elements', []))}"
+            detail += f", viewBox={ext_info.get('viewBox')}, layers={len(ext_info.get('layers', []))}, texts={len(ext_info.get('text_elements', []))}"
         lines.append(f"- `{f['relative_path']}` ({f['size_bytes']} B, {kind}) {detail}")
 
     env = report.get("environment", {})
@@ -503,11 +513,11 @@ def write_markdown_summary(report: Dict[str, Any], out_md: Path) -> None:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Inspect scientific diagram case inputs and runtime environment.")
-    ap.add_argument("--input-dir", default="/input", help="Directory containing case.json and source materials.")
-    ap.add_argument("--resources-yaml", default=None, help="Optional path to environment/resources.yaml.")
-    ap.add_argument("--out-json", default="/app/work/intake_report.json", help="Output JSON report path.")
-    ap.add_argument("--out-md", default="/app/work/intake_summary.md", help="Output Markdown summary path.")
+    ap = argparse.ArgumentParser(description="Inspect scientific diagram case inputs, hashes, and runtime environment.")
+    ap.add_argument("--input-dir", default="/input")
+    ap.add_argument("--resources-yaml", default=None)
+    ap.add_argument("--out-json", default="/app/work/intake_report.json")
+    ap.add_argument("--out-md", default="/app/work/intake_summary.md")
     args = ap.parse_args()
 
     res_path = Path(args.resources_yaml) if args.resources_yaml else None
@@ -515,7 +525,7 @@ def main() -> int:
 
     out_json = Path(args.out_json)
     out_json.parent.mkdir(parents=True, exist_ok=True)
-    out_json.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    out_json.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     out_md = Path(args.out_md)
     out_md.parent.mkdir(parents=True, exist_ok=True)

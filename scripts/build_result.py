@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Dynamic Output Contract Assembler & Validator for /app/output/result.json.
+"""Dynamic Output Contract Assembler & Validator for /app/output/result.json (v2).
 
 Reads /input/case.json (to discover case_id and every required output_contract field),
-merges verified artifact paths, provenance ledger, edit changelog, export preflight checks,
-honest status, and uncertainties into /app/output/result.json, and validates artifact existence.
+merges verified artifact paths, SHA-256 source hashes, corpus grounding stats, provenance
+ledger, edit changelog, 6-checkpoint preflight audit, honest status, and uncertainties into
+/app/output/result.json, and validates artifact existence.
 """
 
 from __future__ import annotations
@@ -74,6 +75,7 @@ def main() -> int:
     ap.add_argument("--summary", default="", help="Concise factual summary of generated/edited deliverables.")
     ap.add_argument("--editable-source", action="append", default=[], help="Editable source file path (repeatable).")
     ap.add_argument("--export-file", action="append", default=[], help="Rendered export file path (repeatable).")
+    ap.add_argument("--intake-json", default=None, help="Optional intake_report.json (adds SHA-256 source_hashes).")
     ap.add_argument("--spec-json", default=None, help="Path to diagram_spec.json.")
     ap.add_argument("--validation-json", default=None, help="Path to spec_validation.json.")
     ap.add_argument("--provenance-json", default=None, help="Path to provenance.json.")
@@ -91,12 +93,22 @@ def main() -> int:
     editable_ok, editable_missing = verify_artifact_list(args.editable_source)
     exports_ok, exports_missing = verify_artifact_list(args.export_file)
 
+    intake_data = load_optional_json(args.intake_json)
     val_data = load_optional_json(args.validation_json)
     prov_data = load_optional_json(args.provenance_json)
     change_data = load_optional_json(args.changelog_json)
     map_data = load_optional_json(args.data_mapping_json)
     check_data = load_optional_json(args.export_check_json)
     extra_data = load_optional_json(args.extra_fields) or {}
+
+    # Aggregate SHA-256 source hashes from intake_report.json and/or data_mapping.json
+    source_hashes: Dict[str, Any] = {}
+    if intake_data and isinstance(intake_data.get("source_hashes"), dict):
+        source_hashes.update(intake_data["source_hashes"])
+    if map_data and isinstance(map_data.get("source_files"), dict):
+        for fname, info in map_data["source_files"].items():
+            if fname not in source_hashes and isinstance(info, dict) and info.get("sha256"):
+                source_hashes[fname] = info["sha256"]
 
     uncertainties: List[Any] = list(args.uncertainty)
     if prov_data and prov_data.get("uncertainties"):
@@ -125,6 +137,7 @@ def main() -> int:
         "exports": exports_ok,
         "primary_editable_source": editable_ok[0]["path"] if editable_ok else None,
         "primary_exports": {e["format"]: e["path"] for e in exports_ok},
+        "source_hashes": source_hashes,
         "provenance_and_changes": {
             "spec_path": args.spec_json,
             "provenance_path": args.provenance_json,
@@ -132,20 +145,26 @@ def main() -> int:
             "element_count": len(prov_data.get("elements", [])) if prov_data else None,
             "spec_validation_verdict": val_data.get("verdict") if val_data else None,
             "provenance_coverage_pct": (val_data.get("stats", {}).get("provenance_coverage_pct") if val_data else None),
+            "corpus_grounding_pct": (val_data.get("stats", {}).get("corpus_grounding_pct") if val_data else None),
             "edit_changelog_path": args.changelog_json,
             "edit_summary": {
                 "operations_applied": change_data.get("operations_applied"),
                 "preservation_stats": change_data.get("preservation_stats"),
+                "xlink_namespace_registered": change_data.get("xlink_namespace_registered"),
             }
             if change_data
             else None,
             "data_mapping_path": args.data_mapping_json,
             "data_legend_parity": map_data.get("parity_check") if map_data else None,
+            "svg_lineage_injection": map_data.get("svg_lineage_injection") if map_data else None,
         },
         "export_check": {
             "report_path": args.export_check_json,
             "verdict": check_data.get("verdict") if check_data else None,
             "journal_preset": check_data.get("journal_preset") if check_data else None,
+            "checkpoints_passed": check_data.get("checkpoints_passed") if check_data else None,
+            "checkpoints_total": check_data.get("checkpoints_total") if check_data else None,
+            "six_checkpoint_audit": check_data.get("checkpoints") if check_data else None,
             "svg_editable_texts": check_data.get("svg_audit", {}).get("selectable_text_count") if check_data else None,
             "png_audit": check_data.get("png_audit") if check_data else None,
             "pdf_audit": check_data.get("pdf_audit") if check_data else None,
@@ -155,11 +174,9 @@ def main() -> int:
         "uncertainties": uncertainties,
     }
 
-    # Merge explicit extra_fields so any custom case-specific output_contract field is honored
     for k, v in extra_data.items():
         result[k] = v
 
-    # Dynamically check /input/case.json output_contract coverage and map standard aliases if needed
     contract_keys = extract_contract_keys(case_data.get("output_contract"))
     alias_fallback = {
         "editable_source": result["primary_editable_source"],

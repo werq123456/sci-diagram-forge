@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""Non-Destructive Source-Preserving SVG Editor.
+"""Non-Destructive Source-Preserving SVG Editor (v2, XLink-Safe).
 
-Modifies an existing editable SVG DOM in-place via declarative JSON patch operations
-without flattening layers, converting text to paths, or disturbing untouched elements.
+Modifies an existing editable SVG DOM in-place (semantic relationship schematics,
+Matplotlib/ggplot2 data charts, Inkscape/Illustrator SVGs) via declarative JSON patch
+operations without flattening layers, converting text to paths, corrupting xlink:href
+references (<use>/<image>), or disturbing untouched elements.
+
 Automatically protects against label overflow by expanding parent <rect> boxes when needed
 and emits a complete element-level edit_changelog.json.
 """
@@ -16,19 +19,22 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 SKILL_ROOT = SCRIPT_DIR.parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
-from font_utils import estimate_text_width  # noqa: E402
-from render_schematic import color_slug, load_references, render_marker_def, sanitize_id  # noqa: E402
+from font_utils import discover_system_fonts, estimate_text_width, has_cjk, resolve_font_stack  # noqa: E402
+from render_schematic import load_references, render_marker_def, sanitize_id  # noqa: E402
 
 SVG_NS = "http://www.w3.org/2000/svg"
+XLINK_NS = "http://www.w3.org/1999/xlink"
 ET.register_namespace("", SVG_NS)
+ET.register_namespace("xlink", XLINK_NS)
 
 PALETTES_PATH = SKILL_ROOT / "references" / "palettes.json"
+PRESETS_PATH = SKILL_ROOT / "references" / "journal_presets.json"
 
 
 def qname(tag: str) -> str:
@@ -41,6 +47,13 @@ def local_tag(elem: ET.Element) -> str:
 
 def build_parent_map(root: ET.Element) -> Dict[ET.Element, ET.Element]:
     return {child: parent for parent in root.iter() for child in parent}
+
+
+def norm_hex(color: str) -> str:
+    s = (color or "").strip().lower()
+    if len(s) == 4 and s.startswith("#"):
+        return "#" + "".join(ch * 2 for ch in s[1:])
+    return s
 
 
 def find_target(
@@ -86,9 +99,8 @@ def set_element_text(elem: ET.Element, new_text: str) -> None:
         for idx, ts in enumerate(tspans):
             ts.text = lines[idx] if idx < len(lines) else ""
     else:
-        for c in list(elem):
-            if local_tag(c) == "tspan":
-                elem.remove(c)
+        for c in tspans:
+            elem.remove(c)
         elem.text = new_text
 
 
@@ -118,7 +130,7 @@ def maybe_expand_parent_box(
     new_text: str,
     parent_map: Dict[ET.Element, ET.Element],
 ) -> Optional[Dict[str, Any]]:
-    """Expand sibling <rect> symmetrically if updated text would overflow its container."""
+    """Expand sibling primary <rect> symmetrically if updated text would overflow its container."""
     parent = parent_map.get(text_elem)
     if parent is None or local_tag(parent) != "g":
         return None
@@ -201,7 +213,7 @@ def sync_legend_from_data(
                 if val and val not in categories:
                     categories.append(val)
     elif ext == ".json":
-        rows = json.loads(fpath.read_text(encoding="utf-8"))
+        rows = json.loads(fpath.read_text(encoding="utf-8-sig"))
         if isinstance(rows, list):
             for row in rows:
                 val = str(row.get(cat_col, "")).strip()
@@ -214,7 +226,6 @@ def sync_legend_from_data(
     pal_name = op.get("palette", "okabe_ito")
     colors = palettes.get(pal_name, palettes["okabe_ito"])["categorical"]
 
-    # Find or create layer-legend
     legend_layer = find_target(root, target_id="layer-legend")
     vb = (root.attrib.get("viewBox") or "0 0 800 600").split()
     canvas_w = float(vb[2]) if len(vb) >= 4 else 800.0
@@ -224,7 +235,6 @@ def sync_legend_from_data(
         legend_layer = ET.SubElement(root, qname("g"), {"id": "layer-legend"})
         ly = canvas_h - 46.0
     else:
-        # Remove only prior data_category items to preserve role/relation legend items
         to_remove = [
             c for c in list(legend_layer)
             if c.attrib.get("data-legend-kind") == "data_category"
@@ -237,9 +247,8 @@ def sync_legend_from_data(
             old_y = float(leg_rect.attrib.get("y", str(canvas_h - 52.0)))
             old_h = float(leg_rect.attrib.get("height", "44.0"))
             ly = old_y + old_h - 4.0
-            extra_h = 26.0
+            extra_h = 28.0
             leg_rect.set("height", f"{old_h + extra_h:.1f}")
-            # Shift provenance footer down cleanly and expand canvas height
             footer_g = find_target(root, target_id="layer-provenance-footer")
             if footer_g is not None:
                 for ch in footer_g.iter():
@@ -274,7 +283,16 @@ def sync_legend_from_data(
         ET.SubElement(
             g,
             qname("rect"),
-            {"x": f"{lx:.1f}", "y": f"{ly:.1f}", "width": "14", "height": "13", "rx": "2", "fill": col, "stroke": "#334155", "stroke-width": "1.0"},
+            {
+                "x": f"{lx:.1f}",
+                "y": f"{ly:.1f}",
+                "width": "14",
+                "height": "13",
+                "rx": "2",
+                "fill": col,
+                "stroke": "#334155",
+                "stroke-width": "1.0",
+            },
         )
         t = ET.SubElement(
             g,
@@ -295,11 +313,12 @@ def apply_edit_ops(
 ) -> Dict[str, Any]:
     grammar, alias_map, _ = load_references()
     edge_rels_cfg = grammar.get("edge_relations", {})
+    presets = json.loads(PRESETS_PATH.read_text(encoding="utf-8")).get("presets", {})
 
     tree = ET.parse(str(svg_path))
     root = tree.getroot()
     total_before = sum(1 for _ in root.iter())
-    modified_ids = set()
+    modified_nodes = set()
     changelog_entries: List[Dict[str, Any]] = []
     errors: List[str] = []
 
@@ -335,7 +354,121 @@ def apply_edit_ops(
                     if exp:
                         entry["box_expansion"] = exp
                 entry["applied"] = True
-                modified_ids.add(elem.attrib.get("id") or f"anon_{idx}")
+                modified_nodes.add(id(elem))
+
+        elif op_type == "replace_text":
+            new_text = str(op.get("new_text", ""))
+            exact = bool(op.get("exact", False))
+            changes = []
+            for el in root.iter():
+                if tid and el.attrib.get("id") == tid:
+                    before = "".join(el.itertext())
+                    set_element_text(el, new_text)
+                    stamp_source_ref(el, op.get("source_ref"))
+                    ch_item: Dict[str, Any] = {"id": tid, "before": before, "after": new_text}
+                    if op.get("auto_expand_box", False):
+                        exp = maybe_expand_parent_box(el, new_text, parent_map)
+                        if exp:
+                            ch_item["box_expansion"] = exp
+                    changes.append(ch_item)
+                    modified_nodes.add(id(el))
+                    break
+                if not tid and match_text and local_tag(el) == "text":
+                    before = "".join(el.itertext())
+                    b_strip = before.strip()
+                    if (exact and b_strip == match_text) or (not exact and match_text in before):
+                        after = new_text if exact else before.replace(match_text, new_text)
+                        set_element_text(el, after)
+                        stamp_source_ref(el, op.get("source_ref"))
+                        changes.append({"id": el.attrib.get("id"), "before": before, "after": after})
+                        modified_nodes.add(id(el))
+            if not changes:
+                entry["error"] = f"replace_text matched 0 elements (target_id={tid}, match_text={match_text})"
+                errors.append(entry["error"])
+            else:
+                entry["applied"] = True
+                entry["changes"] = changes
+
+        elif op_type == "replace_color":
+            old_c = norm_hex(str(op.get("old_color", "")))
+            new_c = str(op.get("new_color", "")).strip()
+            count = 0
+            for el in root.iter():
+                hit = False
+                for attr in ("fill", "stroke"):
+                    if attr in el.attrib and norm_hex(el.attrib[attr]) == old_c:
+                        el.set(attr, new_c)
+                        hit = True
+                if "style" in el.attrib:
+                    st = parse_style(el.attrib["style"])
+                    st_changed = False
+                    for prop in ("fill", "stroke"):
+                        if prop in st and norm_hex(st[prop]) == old_c:
+                            st[prop] = new_c
+                            st_changed = True
+                    if st_changed:
+                        el.set("style", format_style(st))
+                        hit = True
+                if hit:
+                    count += 1
+                    modified_nodes.add(id(el))
+            if count == 0:
+                entry["error"] = f"replace_color found 0 elements matching '{old_c}'."
+                errors.append(entry["error"])
+            else:
+                entry["applied"] = True
+                entry["elements_recolored"] = count
+                entry["old_color"] = old_c
+                entry["new_color"] = new_c
+
+        elif op_type == "apply_journal_style":
+            pname = str(op.get("journal_preset", "nature_double"))
+            preset = presets.get(pname, presets["nature_double"])
+            all_txt = " ".join("".join(e.itertext()) for e in root.iter() if local_tag(e) == "text")
+            font_css, fmeta = resolve_font_stack(
+                need_cjk=has_cjk(all_txt),
+                preferred=preset.get("preferred_fonts"),
+                font_info=discover_system_fonts(),
+            )
+            text_updated = 0
+            for el in root.iter():
+                if local_tag(el) == "text":
+                    st = parse_style(el.attrib.get("style", ""))
+                    if "font-family" in st or "style" in el.attrib:
+                        st["font-family"] = font_css
+                        el.set("style", format_style(st))
+                    else:
+                        el.set("font-family", font_css)
+                    text_updated += 1
+                    modified_nodes.add(id(el))
+            root.set("data-journal-preset", pname)
+            entry["applied"] = True
+            entry["journal_preset"] = pname
+            entry["font_applied"] = fmeta["primary_family"]
+            entry["text_elements_updated"] = text_updated
+
+        elif op_type == "set_transparent_background":
+            make_trans = bool(op.get("transparent", True))
+            changed = 0
+            for el in root.iter():
+                eid = el.attrib.get("id", "")
+                if eid in ("patch_1", "layer-background"):
+                    for sub in el.iter():
+                        if local_tag(sub) in ("path", "rect"):
+                            st = parse_style(sub.attrib.get("style", ""))
+                            if "fill" in st or sub.attrib.get("fill"):
+                                new_fill = "none" if make_trans else "#ffffff"
+                                if "fill" in st:
+                                    st["fill"] = new_fill
+                                    sub.set("style", format_style(st))
+                                else:
+                                    sub.set("fill", new_fill)
+                                changed += 1
+                                modified_nodes.add(id(sub))
+            entry["applied"] = changed > 0
+            entry["background_elements_updated"] = changed
+            if changed == 0:
+                entry["note"] = "No standard patch_1 / layer-background fill found."
 
         elif op_type in ("update_style", "update_attr"):
             elem = find_target(root, tid, match_text)
@@ -349,7 +482,6 @@ def apply_edit_ops(
                 if op.get("style"):
                     st_map = parse_style(elem.attrib.get("style", ""))
                     for k, v in op["style"].items():
-                        # Update direct SVG presentation attribute if already present, else merge style
                         if k in elem.attrib:
                             elem.set(str(k), str(v))
                         else:
@@ -360,7 +492,7 @@ def apply_edit_ops(
                 entry["before"] = before_attrs
                 entry["after"] = dict(elem.attrib)
                 entry["applied"] = True
-                modified_ids.add(elem.attrib.get("id") or f"anon_{idx}")
+                modified_nodes.add(id(elem))
 
         elif op_type == "replace_marker":
             elem = find_target(root, tid, match_text)
@@ -368,7 +500,6 @@ def apply_edit_ops(
                 entry["error"] = f"Target edge element not found (target_id={tid})"
                 errors.append(entry["error"])
             else:
-                # If target is an edge <g>, locate its <path> or <line>
                 target_shape = elem
                 if local_tag(elem) == "g":
                     for ch in list(elem):
@@ -420,7 +551,7 @@ def apply_edit_ops(
                         "data-polarity": rcfg.get("polarity"),
                     }
                     entry["applied"] = True
-                    modified_ids.add(elem.attrib.get("id") or f"anon_{idx}")
+                    modified_nodes.add(id(elem))
 
         elif op_type == "move_element":
             elem = find_target(root, tid, match_text)
@@ -436,7 +567,7 @@ def apply_edit_ops(
                 entry["before"] = prev_tf
                 entry["after"] = new_tf
                 entry["applied"] = True
-                modified_ids.add(elem.attrib.get("id") or f"anon_{idx}")
+                modified_nodes.add(id(elem))
 
         elif op_type == "resize_box":
             elem = find_target(root, tid, match_text)
@@ -456,7 +587,7 @@ def apply_edit_ops(
                 entry["before"] = before
                 entry["after"] = {"width": rect.attrib.get("width"), "height": rect.attrib.get("height")}
                 entry["applied"] = True
-                modified_ids.add(elem.attrib.get("id") or f"anon_{idx}")
+                modified_nodes.add(id(elem))
 
         elif op_type == "remove_element":
             elem = find_target(root, tid, match_text)
@@ -468,16 +599,19 @@ def apply_edit_ops(
                 entry["before"] = {"tag": local_tag(elem), "id": elem.attrib.get("id")}
                 entry["after"] = None
                 entry["applied"] = True
-                modified_ids.add(elem.attrib.get("id") or f"removed_{idx}")
+                modified_nodes.add(id(elem))
 
-        elif op_type in ("add_text", "add_rect", "add_path"):
+        elif op_type in ("add_text", "add_annotation_text", "add_rect", "add_path"):
             parent = find_target(root, op.get("parent_id")) if op.get("parent_id") else root
             if parent is None:
                 parent = root
-            tag_name = op_type.replace("add_", "")
+            tag_name = "text" if op_type in ("add_text", "add_annotation_text") else op_type.replace("add_", "")
             attrs = {str(k): str(v) for k, v in (op.get("attrs") or {}).items()}
-            if op.get("element_id"):
-                attrs["id"] = str(op["element_id"])
+            if op_type == "add_annotation_text":
+                attrs.setdefault("font-size", str(op.get("font_size", 9.0)))
+                attrs.setdefault("fill", "#0F172A")
+            if op.get("element_id") or (op_type == "add_annotation_text" and tid):
+                attrs["id"] = str(op.get("element_id") or tid)
             if op.get("x") is not None:
                 attrs["x"] = str(op["x"])
             if op.get("y") is not None:
@@ -489,12 +623,12 @@ def apply_edit_ops(
             if op.get("d") is not None:
                 attrs["d"] = str(op["d"])
             new_el = ET.SubElement(parent, qname(tag_name), attrs)
-            if op_type == "add_text":
+            if tag_name == "text":
                 new_el.text = str(op.get("new_text", ""))
             stamp_source_ref(new_el, op.get("source_ref"))
             entry["after"] = {"tag": tag_name, "attrs": attrs, "text": new_el.text}
             entry["applied"] = True
-            modified_ids.add(attrs.get("id") or f"added_{idx}")
+            modified_nodes.add(id(new_el))
 
         elif op_type == "sync_data_legend":
             res = sync_legend_from_data(root, op, svg_path.parent)
@@ -502,22 +636,49 @@ def apply_edit_ops(
             if not res.get("applied"):
                 errors.append(res.get("error", "sync_data_legend failed"))
             else:
-                modified_ids.add("layer-legend")
+                modified_nodes.add("layer-legend")
+
+        elif op_type == "verify_legend_against_table":
+            df = op.get("data_file")
+            ccol = op.get("category_column")
+            fpath = Path(df) if df else Path("")
+            if not fpath.exists():
+                cand = svg_path.parent / str(df)
+                if cand.exists():
+                    fpath = cand
+            if not fpath.exists() or not ccol:
+                err = f"verify_legend_against_table missing file '{df}' or category_column '{ccol}'."
+                entry["error"] = err
+                errors.append(err)
+            else:
+                delim = "\t" if fpath.suffix.lower() == ".tsv" else ","
+                with fpath.open("r", encoding="utf-8-sig", newline="") as f:
+                    cats = sorted(
+                        {
+                            str(r.get(ccol, "")).strip()
+                            for r in csv.DictReader(f, delimiter=delim)
+                            if str(r.get(ccol, "")).strip()
+                        }
+                    )
+                svg_texts = [get_element_text(e) for e in root.iter() if local_tag(e) == "text"]
+                missing = [c for c in cats if not any(c in t for t in svg_texts)]
+                entry["applied"] = not missing
+                entry["table_categories"] = cats
+                entry["missing_in_svg"] = missing
+                if missing:
+                    errors.append(f"Categories in {fpath.name}[{ccol}] missing from SVG text: {missing}")
         else:
             entry["error"] = f"Unsupported op: {op_type}"
             errors.append(entry["error"])
 
         changelog_entries.append(entry)
 
-    # Pretty indent on Python 3.9+
-    if hasattr(ET, "indent"):
-        ET.indent(tree, space="  ")
-
+    # Preserve original XML whitespace (critical for Matplotlib <text>/<tspan> fidelity)
     out_svg_path.parent.mkdir(parents=True, exist_ok=True)
     tree.write(str(out_svg_path), encoding="utf-8", xml_declaration=True)
 
     total_after = sum(1 for _ in root.iter())
-    preserved_pct = round(max(0.0, 100.0 * (total_before - len(modified_ids)) / max(1, total_before)), 2)
+    preserved_pct = round(max(0.0, 100.0 * (total_before - len(modified_nodes)) / max(1, total_before)), 2)
 
     return {
         "status": "ok" if not errors else "partial_with_errors",
@@ -527,10 +688,11 @@ def apply_edit_ops(
         "operations_total": len(changelog_entries),
         "operations_applied": sum(1 for c in changelog_entries if c.get("applied")),
         "errors": errors,
+        "xlink_namespace_registered": True,
         "preservation_stats": {
             "total_xml_elements_before": total_before,
             "total_xml_elements_after": total_after,
-            "distinct_targets_modified": len(modified_ids),
+            "distinct_targets_modified": len(modified_nodes),
             "untouched_elements_preserved_pct": preserved_pct,
         },
         "changelog": changelog_entries,
@@ -538,7 +700,7 @@ def apply_edit_ops(
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Apply source-preserving edit operations to an existing SVG.")
+    ap = argparse.ArgumentParser(description="Apply non-destructive xlink-safe edit operations to an existing SVG.")
     ap.add_argument("--svg", required=True, help="Input editable SVG path.")
     ap.add_argument("--ops", required=True, help="JSON edit operations file.")
     ap.add_argument("--out-svg", required=True, help="Output edited SVG path.")

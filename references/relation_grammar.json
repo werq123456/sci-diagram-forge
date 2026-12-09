@@ -1,0 +1,322 @@
+{
+  "schema_version": "1.0.0",
+  "description": "Standardized scientific visual grammar mapping semantic node roles and interaction types to unambiguous geometric and typographic encodings.",
+  "node_roles": {
+    "entity": {
+      "label": "Scientific Entity",
+      "shape": "rounded_rect",
+      "rx": 10,
+      "fill": "#EFF6FF",
+      "stroke": "#2563EB",
+      "stroke_width": 1.6,
+      "stroke_dasharray": null,
+      "text_color": "#0F172A"
+    },
+    "gene": {
+      "label": "Gene / Transcript",
+      "shape": "pill",
+      "rx": 18,
+      "fill": "#F0FDF4",
+      "stroke": "#15803D",
+      "stroke_width": 1.6,
+      "stroke_dasharray": null,
+      "text_color": "#0F172A",
+      "italic_label": true
+    },
+    "protein": {
+      "label": "Protein / Enzyme",
+      "shape": "rounded_rect",
+      "rx": 12,
+      "fill": "#EFF6FF",
+      "stroke": "#1D4ED8",
+      "stroke_width": 1.6,
+      "stroke_dasharray": null,
+      "text_color": "#0F172A"
+    },
+    "complex": {
+      "label": "Molecular Complex / Module",
+      "shape": "double_rect",
+      "rx": 12,
+      "fill": "#F5F3FF",
+      "stroke": "#6D28D9",
+      "stroke_width": 1.8,
+      "stroke_dasharray": null,
+      "text_color": "#1E1B4B"
+    },
+    "metabolite": {
+      "label": "Metabolite / Small Molecule",
+      "shape": "hexagon",
+      "rx": 6,
+      "fill": "#FFFBEB",
+      "stroke": "#B45309",
+      "stroke_width": 1.6,
+      "stroke_dasharray": null,
+      "text_color": "#451A03"
+    },
+    "receptor": {
+      "label": "Receptor / Channel",
+      "shape": "pill",
+      "rx": 16,
+      "fill": "#ECFEFF",
+      "stroke": "#0E7490",
+      "stroke_width": 1.8,
+      "stroke_dasharray": null,
+      "text_color": "#083344"
+    },
+    "process": {
+      "label": "Process / Experimental Step",
+      "shape": "rounded_rect",
+      "rx": 8,
+      "fill": "#F8FAFC",
+      "stroke": "#334155",
+      "stroke_width": 1.6,
+      "stroke_dasharray": null,
+      "text_color": "#0F172A"
+    },
+    "decision": {
+      "label": "Decision / Checkpoint",
+      "shape": "diamond",
+      "rx": 4,
+      "fill": "#FEFCE8",
+      "stroke": "#A16207",
+      "stroke_width": 1.6,
+      "stroke_dasharray": null,
+      "text_color": "#422006"
+    },
+    "stimulus": {
+      "label": "Stimulus / Perturbation",
+      "shape": "pill",
+      "rx": 16,
+      "fill": "#FFF1F2",
+      "stroke": "#BE123C",
+      "stroke_width": 1.6,
+      "stroke_dasharray": "5,3",
+      "text_color": "#4C0519"
+    },
+    "data": {
+      "label": "Dataset / Material / Input",
+      "shape": "parallelogram",
+      "rx": 4,
+      "fill": "#F0F9FF",
+      "stroke": "#0369A1",
+      "stroke_width": 1.5,
+      "stroke_dasharray": null,
+      "text_color": "#0C4A6E"
+    },
+    "outcome": {
+      "label": "Phenotype / Final Outcome",
+      "shape": "double_rect",
+      "rx": 10,
+      "fill": "#ECFDF5",
+      "stroke": "#047857",
+      "stroke_width": 1.8,
+      "stroke_dasharray": null,
+      "text_color": "#064E3B"
+    },
+    "apparatus": {
+      "label": "Instrument / Component",
+      "shape": "rect",
+      "rx": 4,
+      "fill": "#F1F5F9",
+      "stroke": "#475569",
+      "stroke_width": 1.8,
+      "stroke_dasharray": null,
+      "text_color": "#0F172A"
+    }
+  },
+  "edge_relations": {
+    "activates": {
+      "label": "Activation / Promotion",
+      "polarity": "positive",
+      "directed": true,
+      "marker_end": "arrow_filled",
+      "marker_start": null,
+      "stroke": "#0F766E",
+      "stroke_width": 1.8,
+      "stroke_dasharray": null,
+      "aliases": ["promotes", "upregulates", "induces", "stimulates", "positive", "enhances"]
+    },
+    "inhibits": {
+      "label": "Inhibition / Repression",
+      "polarity": "negative",
+      "directed": true,
+      "marker_end": "tee_bar",
+      "marker_start": null,
+      "stroke": "#C0392B",
+      "stroke_width": 1.9,
+      "stroke_dasharray": null,
+      "aliases": ["represses", "blocks", "downregulates", "suppresses", "negative", "antagonizes"]
+    },
+    "indirect_activates": {
+      "label": "Indirect / Putative Activation",
+      "polarity": "positive",
+      "directed": true,
+      "marker_end": "arrow_filled",
+      "marker_start": null,
+      "stroke": "#0F766E",
+      "stroke_width": 1.6,
+      "stroke_dasharray": "6,4",
+      "aliases": ["putative_activates", "hypothesized_activates", "indirect_positive"]
+    },
+    "indirect_inhibits": {
+      "label": "Indirect / Putative Inhibition",
+      "polarity": "negative",
+      "directed": true,
+      "marker_end": "tee_bar",
+      "marker_start": null,
+      "stroke": "#C0392B",
+      "stroke_width": 1.7,
+      "stroke_dasharray": "6,4",
+      "aliases": ["putative_inhibits", "hypothesized_inhibits", "indirect_negative"]
+    },
+    "sequence": {
+      "label": "Sequential Flow / Process Step",
+      "polarity": "neutral",
+      "directed": true,
+      "marker_end": "arrow_filled",
+      "marker_start": null,
+      "stroke": "#334155",
+      "stroke_width": 1.7,
+      "stroke_dasharray": null,
+      "aliases": ["flow", "next", "leads_to", "produces", "outputs", "causes"]
+    },
+    "converts": {
+      "label": "Conversion / Reaction",
+      "polarity": "neutral",
+      "directed": true,
+      "marker_end": "arrow_filled",
+      "marker_start": null,
+      "stroke": "#1E293B",
+      "stroke_width": 1.8,
+      "stroke_dasharray": null,
+      "aliases": ["transforms", "metabolizes", "cleaves", "synthesizes"]
+    },
+    "modifies": {
+      "label": "Post-Translational / Chemical Modification",
+      "polarity": "neutral",
+      "directed": true,
+      "marker_end": "diamond_filled",
+      "marker_start": null,
+      "stroke": "#6D28D9",
+      "stroke_width": 1.7,
+      "stroke_dasharray": null,
+      "aliases": ["phosphorylates", "ubiquitinates", "acetylates", "methylates", "catalyzes"]
+    },
+    "binds": {
+      "label": "Physical Binding / Complexation",
+      "polarity": "neutral",
+      "directed": false,
+      "marker_end": "circle_filled",
+      "marker_start": "circle_filled",
+      "stroke": "#2563EB",
+      "stroke_width": 1.7,
+      "stroke_dasharray": null,
+      "aliases": ["interacts", "associates_physically", "dimerizes", "recruits"]
+    },
+    "translocates": {
+      "label": "Translocation / Transport",
+      "polarity": "neutral",
+      "directed": true,
+      "marker_end": "arrow_open",
+      "marker_start": null,
+      "stroke": "#0284C7",
+      "stroke_width": 1.7,
+      "stroke_dasharray": "8,3,2,3",
+      "aliases": ["transports", "secretes", "imports", "exports", "migrates"]
+    },
+    "bidirectional": {
+      "label": "Reversible / Bidirectional Exchange",
+      "polarity": "neutral",
+      "directed": false,
+      "marker_end": "arrow_filled",
+      "marker_start": "arrow_filled_start",
+      "stroke": "#475569",
+      "stroke_width": 1.6,
+      "stroke_dasharray": null,
+      "aliases": ["reversible", "equilibrium", "mutual", "crosstalk"]
+    },
+    "feedback_positive": {
+      "label": "Positive Feedback Loop",
+      "polarity": "positive",
+      "directed": true,
+      "marker_end": "arrow_filled",
+      "marker_start": null,
+      "stroke": "#0D9488",
+      "stroke_width": 1.6,
+      "stroke_dasharray": "6,3",
+      "route_hint": "bypass_outer",
+      "aliases": ["pos_feedback"]
+    },
+    "feedback_negative": {
+      "label": "Negative Feedback Loop",
+      "polarity": "negative",
+      "directed": true,
+      "marker_end": "tee_bar",
+      "marker_start": null,
+      "stroke": "#DC2626",
+      "stroke_width": 1.7,
+      "stroke_dasharray": "6,3",
+      "route_hint": "bypass_outer",
+      "aliases": ["neg_feedback"]
+    },
+    "associates": {
+      "label": "Association / Correlation",
+      "polarity": "neutral",
+      "directed": false,
+      "marker_end": null,
+      "marker_start": null,
+      "stroke": "#64748B",
+      "stroke_width": 1.5,
+      "stroke_dasharray": "4,4",
+      "aliases": ["correlates", "related", "linked"]
+    }
+  },
+  "compartment_styles": {
+    "physical": {
+      "fill": "#F8FAFC",
+      "stroke": "#94A3B8",
+      "stroke_width": 1.5,
+      "stroke_dasharray": null,
+      "header_fill": "#E2E8F0",
+      "header_text": "#1E293B"
+    },
+    "membrane": {
+      "fill": "#FFFBEB",
+      "stroke": "#D97706",
+      "stroke_width": 2.0,
+      "stroke_dasharray": null,
+      "header_fill": "#FEF3C7",
+      "header_text": "#78350F"
+    },
+    "nucleus": {
+      "fill": "#F5F3FF",
+      "stroke": "#8B5CF6",
+      "stroke_width": 1.6,
+      "stroke_dasharray": "8,4",
+      "header_fill": "#EDE9FE",
+      "header_text": "#4C1D95"
+    },
+    "stage": {
+      "fill": "#F0F9FF",
+      "stroke": "#7DD3FC",
+      "stroke_width": 1.4,
+      "stroke_dasharray": "6,4",
+      "header_fill": "#E0F2FE",
+      "header_text": "#0C4A6E"
+    },
+    "module": {
+      "fill": "#F0FDF4",
+      "stroke": "#86EFAC",
+      "stroke_width": 1.4,
+      "stroke_dasharray": null,
+      "header_fill": "#DCFCE7",
+      "header_text": "#14532D"
+    }
+  },
+  "invariants": [
+    "Negative polarity relations (inhibits, indirect_inhibits, feedback_negative) MUST use marker_end='tee_bar' and NEVER pointed arrows.",
+    "Positive polarity relations (activates, indirect_activates, feedback_positive) MUST use pointed arrow markers and NEVER tee_bar.",
+    "Undirected physical binding (binds) MUST NOT use a single directional arrow.",
+    "Containment/hierarchy MUST be represented by compartment/group enclosure rather than flat sibling arrows."
+  ]
+}

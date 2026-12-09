@@ -1,0 +1,94 @@
+{
+  "schema_version": "1.0.0",
+  "description": "Colorblind-safe and publication-standard color palettes for scientific diagrams and data-bound figures.",
+  "palettes": {
+    "okabe_ito": {
+      "description": "Colorblind-safe qualitative palette (Okabe & Ito 2008), recommended default for multi-category legends.",
+      "categorical": [
+        "#0072B2",
+        "#D55E00",
+        "#009E73",
+        "#CC79A7",
+        "#E69F00",
+        "#56B4E9",
+        "#000000",
+        "#F0E442"
+      ],
+      "markers": ["o", "s", "^", "D", "v", "P", "X", "*"]
+    },
+    "nature_npg": {
+      "description": "Nature Publishing Group inspired palette with high contrast in print and RGB.",
+      "categorical": [
+        "#3C5488",
+        "#E64B35",
+        "#00A087",
+        "#4DBBD5",
+        "#F39B7F",
+        "#8491B4",
+        "#91D1C2",
+        "#7E6148"
+      ],
+      "markers": ["o", "s", "^", "D", "v", "<", ">", "P"]
+    },
+    "science_aaas": {
+      "description": "Science / AAAS clean high-contrast palette.",
+      "categorical": [
+        "#3B4992",
+        "#EE0000",
+        "#008B45",
+        "#631879",
+        "#008280",
+        "#BB0021",
+        "#5F559B",
+        "#A20056"
+      ],
+      "markers": ["o", "s", "^", "D", "v", "P", "X", "*"]
+    },
+    "cell_soft": {
+      "description": "Soft scientific schematic fills paired with dark crisp strokes for readable mechanism diagrams.",
+      "fills": [
+        "#EFF6FF",
+        "#ECFDF5",
+        "#FFF7ED",
+        "#F5F3FF",
+        "#FFF1F2",
+        "#ECFEFF",
+        "#FEFCE8",
+        "#F8FAFC"
+      ],
+      "strokes": [
+        "#1D4ED8",
+        "#047857",
+        "#C2410C",
+        "#6D28D9",
+        "#BE123C",
+        "#0E7490",
+        "#A16207",
+        "#334155"
+      ],
+      "categorical": [
+        "#1D4ED8",
+        "#047857",
+        "#C2410C",
+        "#6D28D9",
+        "#BE123C",
+        "#0E7490",
+        "#A16207",
+        "#334155"
+      ],
+      "markers": ["o", "s", "^", "D", "v", "P", "X", "*"]
+    }
+  },
+  "semantic": {
+    "positive": "#0F766E",
+    "negative": "#C0392B",
+    "neutral": "#334155",
+    "highlight": "#1D4ED8",
+    "warning": "#B45309",
+    "muted": "#64748B",
+    "canvas_bg": "#FFFFFF",
+    "text_primary": "#0F172A",
+    "text_secondary": "#334155",
+    "gridline": "#E2E8F0"
+  }
+}

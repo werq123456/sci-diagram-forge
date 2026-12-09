@@ -1,0 +1,201 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="1408" height="556" viewBox="0 0 1408.4 555.8" font-family="Arial, Calibri, 'Segoe UI', 'Liberation Sans', 'DejaVu Sans', Helvetica, sans-serif" data-spec-version="1.0" data-case-id="example-mapk-mechanism-01" data-journal-preset="nature_double">
+  <title>EGF-EGFR-MAPK Signaling &amp; MEK Inhibition (Illustrative Example)</title>
+  <defs>
+    <marker id="mk-circle_filled-2563EB" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto" markerUnits="strokeWidth">
+      <circle cx="5" cy="5" r="3.4" fill="#2563EB" />
+    </marker>
+    <marker id="mk-arrow_filled-0F766E" viewBox="0 0 10 10" refX="8.8" refY="5" markerWidth="7" markerHeight="7" orient="auto" markerUnits="strokeWidth">
+      <path d="M 0 1.2 L 9.2 5 L 0 8.8 z" fill="#0F766E" />
+    </marker>
+    <marker id="mk-diamond_filled-6D28D9" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto" markerUnits="strokeWidth">
+      <path d="M 1 5 L 5 1.5 L 9 5 L 5 8.5 z" fill="#6D28D9" />
+    </marker>
+    <marker id="mk-tee_bar-C0392B" viewBox="0 0 10 12" refX="7.5" refY="6" markerWidth="7.5" markerHeight="9" orient="auto" markerUnits="strokeWidth">
+      <line x1="7.5" y1="1" x2="7.5" y2="11" stroke="#C0392B" stroke-width="2.4" stroke-linecap="square" />
+    </marker>
+    <marker id="mk-arrow_open-0284C7" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto" markerUnits="strokeWidth">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#0284C7" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+    </marker>
+    <marker id="mk-tee_bar-DC2626" viewBox="0 0 10 12" refX="7.5" refY="6" markerWidth="7.5" markerHeight="9" orient="auto" markerUnits="strokeWidth">
+      <line x1="7.5" y1="1" x2="7.5" y2="11" stroke="#DC2626" stroke-width="2.4" stroke-linecap="square" />
+    </marker>
+  </defs>
+
+  <g id="layer-background">
+    <rect x="0" y="0" width="1408.4" height="555.8" fill="#FFFFFF" />
+  </g>
+
+  <g id="layer-title-header">
+    <text id="figure-title" x="34.0" y="52.0" font-size="15" font-weight="700" fill="#0F172A">EGF-EGFR-MAPK Signaling &amp; MEK Inhibition (Illustrative Example)</text>
+    <text id="figure-subtitle" x="34.0" y="70.0" font-size="10" font-weight="400" fill="#475569">Subcellular compartmentalization, Trametinib inhibition (T-bar), and nuclear DUSP6 negative feedback</text>
+  </g>
+
+  <g id="layer-panels">
+  </g>
+
+  <g id="layer-compartments">
+    <g id="comp-c_extra" data-compartment-id="c_extra" data-kind="physical" data-source-file="illustrative_source_excerpt.txt" data-source-locator="para 1, sent 1" data-source-evidence="Extracellular EGF (20 ng/mL) binds plasma membrane EGFR.">
+      <rect x="46.0" y="118.0" width="172.0" height="229.7" rx="11" ry="11" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1.5" />
+      <rect x="47.0" y="119.0" width="170.0" height="30.0" rx="9" ry="9" fill="#E2E8F0" stroke="none" />
+      <text id="comp-label-c_extra" x="58.0" y="138.0" font-size="10.5" font-weight="700" fill="#1E293B">Extracellular</text>
+    </g>
+    <g id="comp-c_mem" data-compartment-id="c_mem" data-kind="membrane" data-source-file="illustrative_source_excerpt.txt" data-source-locator="para 1, sent 1" data-source-evidence="EGFR dimerizes at the plasma membrane.">
+      <rect x="271.3" y="118.0" width="172.0" height="229.7" rx="11" ry="11" fill="#FFFBEB" stroke="#D97706" stroke-width="2.0" />
+      <rect x="272.3" y="119.0" width="170.0" height="30.0" rx="9" ry="9" fill="#FEF3C7" stroke="none" />
+      <text id="comp-label-c_mem" x="283.3" y="138.0" font-size="10.5" font-weight="700" fill="#78350F">Plasma Membrane</text>
+    </g>
+    <g id="comp-c_cyto" data-compartment-id="c_cyto" data-kind="physical" data-source-file="illustrative_source_excerpt.txt" data-source-locator="para 1, sent 2" data-source-evidence="Cytosolic RAS/RAF phosphorylates MEK1/2 and ERK1/2; Trametinib (10 nM) inhibits MEK1/2.">
+      <rect x="496.6" y="118.0" width="636.6" height="229.7" rx="11" ry="11" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1.5" />
+      <rect x="497.6" y="119.0" width="634.6" height="30.0" rx="9" ry="9" fill="#E2E8F0" stroke="none" />
+      <text id="comp-label-c_cyto" x="508.6" y="138.0" font-size="10.5" font-weight="700" fill="#1E293B">Cytosol</text>
+    </g>
+    <g id="comp-c_nuc" data-compartment-id="c_nuc" data-kind="nucleus" data-source-file="illustrative_source_excerpt.txt" data-source-locator="para 1, sent 3" data-source-evidence="Active p-ERK1/2 translocates to the nucleus, inducing CCND1 (6 h) and DUSP6 feedback.">
+      <rect x="1186.4" y="118.0" width="172.0" height="229.7" rx="11" ry="11" fill="#F5F3FF" stroke="#8B5CF6" stroke-width="1.6" stroke-dasharray="8,4" />
+      <rect x="1187.4" y="119.0" width="170.0" height="30.0" rx="9" ry="9" fill="#EDE9FE" stroke="none" />
+      <text id="comp-label-c_nuc" x="1198.4" y="138.0" font-size="10.5" font-weight="700" fill="#4C1D95">Nucleus</text>
+    </g>
+  </g>
+
+  <g id="layer-edges">
+    <g id="edge-e1" data-edge-id="e1" data-source="egf" data-target="egfr" data-relation="binds" data-polarity="neutral" data-source-file="illustrative_source_excerpt.txt" data-source-locator="para 1, sent 1" data-source-evidence="EGF binds plasma membrane EGFR">
+      <path id="edge-path-e1" d="M 199.0 249.8 C 239.2 249.8, 248.1 249.8, 288.3 249.8" fill="none" stroke="#2563EB" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" marker-start="url(#mk-circle_filled-2563EB)" marker-end="url(#mk-circle_filled-2563EB)" />
+      <rect x="220.4" y="232.1" width="46.5" height="17.5" rx="4" ry="4" fill="#FFFFFF" fill-opacity="0.95" stroke="#CBD5E1" stroke-width="1.1" />
+      <text id="edge-label-e1" x="243.7" y="244.3" text-anchor="middle" font-size="9.8" font-weight="500" fill="#1E293B">Binding</text>
+    </g>
+    <g id="edge-e2" data-edge-id="e2" data-source="egfr" data-target="ras_raf" data-relation="activates" data-polarity="positive" data-source-file="illustrative_source_excerpt.txt" data-source-locator="para 1, sent 2" data-source-evidence="EGFR activates cytosolic RAS/RAF">
+      <path id="edge-path-e2" d="M 424.3 249.8 C 464.5 249.8, 473.4 198.0, 513.6 198.0" fill="none" stroke="#0F766E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#mk-arrow_filled-0F766E)" />
+    </g>
+    <g id="edge-e3" data-edge-id="e3" data-source="ras_raf" data-target="mek" data-relation="modifies" data-polarity="neutral" data-source-file="illustrative_source_excerpt.txt" data-source-locator="para 1, sent 2" data-source-evidence="RAS/RAF phosphorylates MEK1/2">
+      <path id="edge-path-e3" d="M 649.6 198.0 C 692.9 198.0, 702.6 244.2, 745.9 244.2" fill="none" stroke="#6D28D9" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#mk-diamond_filled-6D28D9)" />
+      <rect x="685.3" y="212.4" width="24.9" height="17.5" rx="4" ry="4" fill="#FFFFFF" fill-opacity="0.95" stroke="#CBD5E1" stroke-width="1.1" />
+      <text id="edge-label-e3" x="697.8" y="224.6" text-anchor="middle" font-size="9.8" font-weight="500" fill="#1E293B">+P</text>
+    </g>
+    <g id="edge-e4" data-edge-id="e4" data-source="tram" data-target="mek" data-relation="inhibits" data-polarity="negative" data-source-file="illustrative_source_excerpt.txt" data-source-locator="para 1, sent 2" data-source-evidence="Trametinib (10 nM) inhibits MEK1/2">
+      <path id="edge-path-e4" d="M 649.6 292.9 C 692.9 292.9, 702.6 255.4, 745.9 255.4" fill="none" stroke="#C0392B" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#mk-tee_bar-C0392B)" />
+      <rect x="655.6" y="265.4" width="84.3" height="17.5" rx="4" ry="4" fill="#FFFFFF" fill-opacity="0.95" stroke="#CBD5E1" stroke-width="1.1" />
+      <text id="edge-label-e4" x="697.8" y="277.6" text-anchor="middle" font-size="9.8" font-weight="500" fill="#1E293B">Allosteric block</text>
+    </g>
+    <g id="edge-e5" data-edge-id="e5" data-source="mek" data-target="erk" data-relation="modifies" data-polarity="neutral" data-source-file="illustrative_source_excerpt.txt" data-source-locator="para 1, sent 2" data-source-evidence="MEK1/2 phosphorylates ERK1/2">
+      <path id="edge-path-e5" d="M 881.9 249.8 C 925.2 249.8, 934.9 249.8, 978.2 249.8" fill="none" stroke="#6D28D9" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#mk-diamond_filled-6D28D9)" />
+      <rect x="917.6" y="232.1" width="24.9" height="17.5" rx="4" ry="4" fill="#FFFFFF" fill-opacity="0.95" stroke="#CBD5E1" stroke-width="1.1" />
+      <text id="edge-label-e5" x="930.1" y="244.3" text-anchor="middle" font-size="9.8" font-weight="500" fill="#1E293B">+P</text>
+    </g>
+    <g id="edge-e6" data-edge-id="e6" data-source="erk" data-target="ccnd1" data-relation="translocates" data-polarity="neutral" data-source-file="illustrative_source_excerpt.txt" data-source-locator="para 1, sent 3" data-source-evidence="p-ERK1/2 translocates to the nucleus, inducing CCND1">
+      <path id="edge-path-e6" d="M 1114.2 244.2 C 1154.3 244.2, 1163.3 206.8, 1203.4 206.8" fill="none" stroke="#0284C7" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="8,3,2,3" marker-end="url(#mk-arrow_open-0284C7)" />
+      <rect x="1119.4" y="216.8" width="78.8" height="17.5" rx="4" ry="4" fill="#FFFFFF" fill-opacity="0.95" stroke="#CBD5E1" stroke-width="1.1" />
+      <text id="edge-label-e6" x="1158.8" y="229.0" text-anchor="middle" font-size="9.8" font-weight="500" fill="#1E293B">Nuclear import</text>
+    </g>
+    <g id="edge-e7" data-edge-id="e7" data-source="erk" data-target="dusp6" data-relation="activates" data-polarity="positive" data-source-file="illustrative_source_excerpt.txt" data-source-locator="para 1, sent 3" data-source-evidence="p-ERK1/2 induces DUSP6 expression">
+      <path id="edge-path-e7" d="M 1114.2 255.4 C 1154.3 255.4, 1163.3 301.7, 1203.4 301.7" fill="none" stroke="#0F766E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#mk-arrow_filled-0F766E)" />
+    </g>
+    <g id="edge-e8" data-edge-id="e8" data-source="dusp6" data-target="erk" data-relation="feedback_negative" data-polarity="negative" data-source-file="illustrative_source_excerpt.txt" data-source-locator="para 1, sent 3" data-source-evidence="DUSP6 mediates negative feedback inhibiting p-ERK1/2">
+      <path id="edge-path-e8" d="M 1272.4 330.7 L 1272.4 361.7 Q 1272.4 369.7, 1264.4 369.7 L 1055.2 369.7 Q 1047.2 369.7, 1047.2 361.7 L 1047.2 280.8" fill="none" stroke="#DC2626" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6,3" marker-end="url(#mk-tee_bar-DC2626)" />
+      <rect x="1112.1" y="360.9" width="95.5" height="17.5" rx="4" ry="4" fill="#FFFFFF" fill-opacity="0.95" stroke="#CBD5E1" stroke-width="1.1" />
+      <text id="edge-label-e8" x="1159.8" y="373.2" text-anchor="middle" font-size="9.8" font-weight="500" fill="#1E293B">Dephosphorylation</text>
+    </g>
+  </g>
+
+  <g id="layer-nodes">
+    <g id="node-egf" data-entity-id="egf" data-role="stimulus" data-source-file="illustrative_source_excerpt.txt" data-source-locator="para 1, sent 1" data-source-evidence="Extracellular EGF (20 ng/mL)">
+      <rect x="66.0" y="213.0" width="132.0" height="73.7" rx="16.0" ry="16.0" fill="#FFF1F2" stroke="#BE123C" stroke-width="1.6" stroke-dasharray="5,3" />
+      <text id="node-label-egf" x="132.0" y="235.9" text-anchor="middle" font-size="12.5" font-weight="700" fill="#4C0519">EGF</text>
+      <text id="node-sub-egf-0" x="132.0" y="255.4" text-anchor="middle" font-size="10.2" font-weight="400" fill="#334155">Ligand</text>
+      <text id="node-val-egf-0" x="132.0" y="272.8" text-anchor="middle" font-size="9.8" font-weight="600" fill="#0F766E">Dose: 20 ng/mL</text>
+    </g>
+    <g id="node-egfr" data-entity-id="egfr" data-role="receptor" data-source-file="illustrative_source_excerpt.txt" data-source-locator="para 1, sent 1" data-source-evidence="binds plasma membrane EGFR">
+      <rect x="291.3" y="221.8" width="132.0" height="56.0" rx="16.0" ry="16.0" fill="#ECFEFF" stroke="#0E7490" stroke-width="1.8" />
+      <text id="node-label-egfr" x="357.3" y="244.7" text-anchor="middle" font-size="12.5" font-weight="700" fill="#083344">EGFR</text>
+      <text id="node-sub-egfr-0" x="357.3" y="264.2" text-anchor="middle" font-size="10.2" font-weight="400" fill="#334155">RTK dimer</text>
+    </g>
+    <g id="node-ras_raf" data-entity-id="ras_raf" data-role="complex" data-source-file="illustrative_source_excerpt.txt" data-source-locator="para 1, sent 2" data-source-evidence="Cytosolic RAS/RAF">
+      <rect x="516.6" y="170.0" width="132.0" height="56.0" rx="12.0" ry="12.0" fill="#F5F3FF" stroke="#6D28D9" stroke-width="1.8" />
+      <rect x="520.1" y="173.5" width="125.0" height="49.0" rx="9.5" ry="9.5" fill="none" stroke="#6D28D9" stroke-width="0.99" opacity="0.6" />
+      <text id="node-label-ras_raf" x="582.6" y="192.9" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1E1B4B">RAS / RAF</text>
+      <text id="node-sub-ras_raf-0" x="582.6" y="212.4" text-anchor="middle" font-size="10.2" font-weight="400" fill="#334155">Signaling complex</text>
+    </g>
+    <g id="node-tram" data-entity-id="tram" data-role="stimulus" data-source-file="illustrative_source_excerpt.txt" data-source-locator="para 1, sent 2" data-source-evidence="Trametinib (10 nM) inhibits MEK1/2">
+      <rect x="516.6" y="256.0" width="132.0" height="73.7" rx="16.0" ry="16.0" fill="#FFF1F2" stroke="#BE123C" stroke-width="1.6" stroke-dasharray="5,3" />
+      <text id="node-label-tram" x="582.6" y="278.9" text-anchor="middle" font-size="12.5" font-weight="700" fill="#4C0519">Trametinib</text>
+      <text id="node-sub-tram-0" x="582.6" y="298.4" text-anchor="middle" font-size="10.2" font-weight="400" fill="#334155">MEK inhibitor</text>
+      <text id="node-val-tram-0" x="582.6" y="315.8" text-anchor="middle" font-size="9.8" font-weight="600" fill="#0F766E">Conc: 10 nM</text>
+    </g>
+    <g id="node-mek" data-entity-id="mek" data-role="protein" data-source-file="illustrative_source_excerpt.txt" data-source-locator="para 1, sent 2" data-source-evidence="phosphorylates MEK1/2">
+      <rect x="748.9" y="221.8" width="132.0" height="56.0" rx="12.0" ry="12.0" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.6" />
+      <text id="node-label-mek" x="814.9" y="244.7" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0F172A">MEK1/2</text>
+      <text id="node-sub-mek-0" x="814.9" y="264.2" text-anchor="middle" font-size="10.2" font-weight="400" fill="#334155">MAP2K</text>
+    </g>
+    <g id="node-erk" data-entity-id="erk" data-role="protein" data-source-file="illustrative_source_excerpt.txt" data-source-locator="para 1, sent 2" data-source-evidence="phosphorylates ERK1/2">
+      <rect x="981.2" y="221.8" width="132.0" height="56.0" rx="12.0" ry="12.0" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.6" />
+      <text id="node-label-erk" x="1047.2" y="244.7" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0F172A">p-ERK1/2</text>
+      <text id="node-sub-erk-0" x="1047.2" y="264.2" text-anchor="middle" font-size="10.2" font-weight="400" fill="#334155">Active MAPK</text>
+    </g>
+    <g id="node-ccnd1" data-entity-id="ccnd1" data-role="gene" data-source-file="illustrative_source_excerpt.txt" data-source-locator="para 1, sent 3" data-source-evidence="inducing CCND1 transcription (6 h)">
+      <rect x="1206.4" y="170.0" width="132.0" height="73.7" rx="18.0" ry="18.0" fill="#F0FDF4" stroke="#15803D" stroke-width="1.6" />
+      <text id="node-label-ccnd1" x="1272.4" y="192.9" text-anchor="middle" font-size="12.5" font-weight="700" font-style="italic" fill="#0F172A">CCND1</text>
+      <text id="node-sub-ccnd1-0" x="1272.4" y="212.4" text-anchor="middle" font-size="10.2" font-weight="400" fill="#334155">Cell-cycle entry</text>
+      <text id="node-val-ccnd1-0" x="1272.4" y="229.8" text-anchor="middle" font-size="9.8" font-weight="600" fill="#0F766E">Peak: 6 h</text>
+    </g>
+    <g id="node-dusp6" data-entity-id="dusp6" data-role="protein" data-source-file="illustrative_source_excerpt.txt" data-source-locator="para 1, sent 3" data-source-evidence="DUSP6 mediates negative feedback on p-ERK1/2">
+      <rect x="1206.4" y="273.7" width="132.0" height="56.0" rx="12.0" ry="12.0" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.6" />
+      <text id="node-label-dusp6" x="1272.4" y="296.6" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0F172A">DUSP6</text>
+      <text id="node-sub-dusp6-0" x="1272.4" y="316.1" text-anchor="middle" font-size="10.2" font-weight="400" fill="#334155">Phosphatase</text>
+    </g>
+  </g>
+
+  <g id="layer-annotations">
+  </g>
+
+  <g id="layer-legend">
+    <rect x="34.0" y="413.7" width="1340.4" height="82.0" rx="8" ry="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2" />
+    <text id="legend-title" x="46.0" y="430.7" font-size="10.5" font-weight="700" fill="#334155">Legend</text>
+    <g id="legend-item-role-stimulus-0" data-legend-kind="role" data-legend-key="stimulus">
+      <rect x="48.0" y="438.2" width="26" height="14" rx="4" ry="4" fill="#FFF1F2" stroke="#BE123C" stroke-width="1.4" stroke-dasharray="5,3" />
+      <text x="84.0" y="448.9" font-size="10.0" fill="#1E293B">Stimulus / Perturbation</text>
+    </g>
+    <g id="legend-item-role-receptor-1" data-legend-kind="role" data-legend-key="receptor">
+      <rect x="221.2" y="438.2" width="26" height="14" rx="4" ry="4" fill="#ECFEFF" stroke="#0E7490" stroke-width="1.4" />
+      <text x="257.2" y="448.9" font-size="10.0" fill="#1E293B">Receptor / Channel</text>
+    </g>
+    <g id="legend-item-role-complex-2" data-legend-kind="role" data-legend-key="complex">
+      <rect x="374.2" y="438.2" width="26" height="14" rx="4" ry="4" fill="#F5F3FF" stroke="#6D28D9" stroke-width="1.4" />
+      <text x="410.2" y="448.9" font-size="10.0" fill="#1E293B">Molecular Complex / Module</text>
+    </g>
+    <g id="legend-item-role-protein-3" data-legend-kind="role" data-legend-key="protein">
+      <rect x="572.6" y="438.2" width="26" height="14" rx="4" ry="4" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.4" />
+      <text x="608.6" y="448.9" font-size="10.0" fill="#1E293B">Protein / Enzyme</text>
+    </g>
+    <g id="legend-item-role-gene-4" data-legend-kind="role" data-legend-key="gene">
+      <rect x="718.0" y="438.2" width="26" height="14" rx="4" ry="4" fill="#F0FDF4" stroke="#15803D" stroke-width="1.4" />
+      <text x="754.0" y="448.9" font-size="10.0" fill="#1E293B">Gene / Transcript</text>
+    </g>
+    <g id="legend-item-relation-binds-5" data-legend-kind="relation" data-legend-key="binds">
+      <line x1="865.4" y1="445.2" x2="893.4" y2="445.2" stroke="#2563EB" stroke-width="1.7" marker-start="url(#mk-circle_filled-2563EB)" marker-end="url(#mk-circle_filled-2563EB)" />
+      <text x="901.4" y="448.9" font-size="10.0" fill="#1E293B">Physical Binding / Complexation</text>
+    </g>
+    <g id="legend-item-relation-activates-6" data-legend-kind="relation" data-legend-key="activates">
+      <line x1="1083.2" y1="445.2" x2="1111.2" y2="445.2" stroke="#0F766E" stroke-width="1.8" marker-end="url(#mk-arrow_filled-0F766E)" />
+      <text x="1119.2" y="448.9" font-size="10.0" fill="#1E293B">Activation / Promotion</text>
+    </g>
+    <g id="legend-item-relation-modifies-7" data-legend-kind="relation" data-legend-key="modifies">
+      <line x1="48.0" y1="469.2" x2="76.0" y2="469.2" stroke="#6D28D9" stroke-width="1.7" marker-end="url(#mk-diamond_filled-6D28D9)" />
+      <text x="84.0" y="472.9" font-size="10.0" fill="#1E293B">Post-Translational / Chemical Modification</text>
+    </g>
+    <g id="legend-item-relation-inhibits-8" data-legend-kind="relation" data-legend-key="inhibits">
+      <line x1="317.4" y1="469.2" x2="345.4" y2="469.2" stroke="#C0392B" stroke-width="1.9" marker-end="url(#mk-tee_bar-C0392B)" />
+      <text x="353.4" y="472.9" font-size="10.0" fill="#1E293B">Inhibition / Repression</text>
+    </g>
+    <g id="legend-item-relation-translocates-9" data-legend-kind="relation" data-legend-key="translocates">
+      <line x1="488.0" y1="469.2" x2="516.0" y2="469.2" stroke="#0284C7" stroke-width="1.7" stroke-dasharray="8,3,2,3" marker-end="url(#mk-arrow_open-0284C7)" />
+      <text x="524.0" y="472.9" font-size="10.0" fill="#1E293B">Translocation / Transport</text>
+    </g>
+    <g id="legend-item-relation-feedback_negative-10" data-legend-kind="relation" data-legend-key="feedback_negative">
+      <line x1="670.8" y1="469.2" x2="698.8" y2="469.2" stroke="#DC2626" stroke-width="1.7" stroke-dasharray="6,3" marker-end="url(#mk-tee_bar-DC2626)" />
+      <text x="706.8" y="472.9" font-size="10.0" fill="#1E293B">Negative Feedback Loop</text>
+    </g>
+  </g>
+
+  <g id="layer-provenance-footer">
+    <text id="provenance-footer" x="34.0" y="524.7" font-size="9.6" fill="#64748B">Editable Layered SVG | Case: example-mapk-mechanism-01 | Preset: nature_double | Grounded elements: 16/16</text>
+  </g>
+</svg>

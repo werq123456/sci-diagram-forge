@@ -1,0 +1,294 @@
+{
+  "spec_version": "1.0",
+  "case_id": "example-mapk-mechanism-01",
+  "title": "EGF-EGFR-MAPK Signaling & MEK Inhibition (Illustrative Example)",
+  "subtitle": "Subcellular compartmentalization, Trametinib inhibition (T-bar), and nuclear DUSP6 negative feedback",
+  "diagram_type": "mechanism",
+  "journal_preset": "nature_double",
+  "palette": "okabe_ito",
+  "layout": {
+    "mode": "swimlane",
+    "direction": "LR",
+    "rank_gap": 74,
+    "node_gap": 28,
+    "show_legend": true,
+    "show_provenance_footer": true
+  },
+  "sources": [
+    {
+      "source_id": "EX_S1",
+      "path": "illustrative_source_excerpt.txt",
+      "type": "text",
+      "notes": "Synthetic illustrative mechanism description (not an official test case)"
+    }
+  ],
+  "compartments": [
+    {
+      "id": "c_extra",
+      "label": "Extracellular",
+      "kind": "physical",
+      "order": 0,
+      "source_ref": {
+        "file": "illustrative_source_excerpt.txt",
+        "locator": "para 1, sent 1",
+        "evidence": "Extracellular EGF (20 ng/mL) binds plasma membrane EGFR."
+      }
+    },
+    {
+      "id": "c_mem",
+      "label": "Plasma Membrane",
+      "kind": "membrane",
+      "order": 1,
+      "source_ref": {
+        "file": "illustrative_source_excerpt.txt",
+        "locator": "para 1, sent 1",
+        "evidence": "EGFR dimerizes at the plasma membrane."
+      }
+    },
+    {
+      "id": "c_cyto",
+      "label": "Cytosol",
+      "kind": "physical",
+      "order": 2,
+      "source_ref": {
+        "file": "illustrative_source_excerpt.txt",
+        "locator": "para 1, sent 2",
+        "evidence": "Cytosolic RAS/RAF phosphorylates MEK1/2 and ERK1/2; Trametinib (10 nM) inhibits MEK1/2."
+      }
+    },
+    {
+      "id": "c_nuc",
+      "label": "Nucleus",
+      "kind": "nucleus",
+      "order": 3,
+      "source_ref": {
+        "file": "illustrative_source_excerpt.txt",
+        "locator": "para 1, sent 3",
+        "evidence": "Active p-ERK1/2 translocates to the nucleus, inducing CCND1 (6 h) and DUSP6 feedback."
+      }
+    }
+  ],
+  "nodes": [
+    {
+      "id": "egf",
+      "label": "EGF",
+      "subtitle": "Ligand",
+      "role": "stimulus",
+      "compartment_id": "c_extra",
+      "values": [
+        {
+          "metric": "Dose",
+          "value": 20,
+          "unit": "ng/mL"
+        }
+      ],
+      "source_ref": {
+        "file": "illustrative_source_excerpt.txt",
+        "locator": "para 1, sent 1",
+        "evidence": "Extracellular EGF (20 ng/mL)"
+      }
+    },
+    {
+      "id": "egfr",
+      "label": "EGFR",
+      "subtitle": "RTK dimer",
+      "role": "receptor",
+      "compartment_id": "c_mem",
+      "source_ref": {
+        "file": "illustrative_source_excerpt.txt",
+        "locator": "para 1, sent 1",
+        "evidence": "binds plasma membrane EGFR"
+      }
+    },
+    {
+      "id": "ras_raf",
+      "label": "RAS / RAF",
+      "subtitle": "Signaling complex",
+      "role": "complex",
+      "compartment_id": "c_cyto",
+      "source_ref": {
+        "file": "illustrative_source_excerpt.txt",
+        "locator": "para 1, sent 2",
+        "evidence": "Cytosolic RAS/RAF"
+      }
+    },
+    {
+      "id": "tram",
+      "label": "Trametinib",
+      "subtitle": "MEK inhibitor",
+      "role": "stimulus",
+      "compartment_id": "c_cyto",
+      "values": [
+        {
+          "metric": "Conc",
+          "value": 10,
+          "unit": "nM"
+        }
+      ],
+      "source_ref": {
+        "file": "illustrative_source_excerpt.txt",
+        "locator": "para 1, sent 2",
+        "evidence": "Trametinib (10 nM) inhibits MEK1/2"
+      }
+    },
+    {
+      "id": "mek",
+      "label": "MEK1/2",
+      "subtitle": "MAP2K",
+      "role": "protein",
+      "compartment_id": "c_cyto",
+      "source_ref": {
+        "file": "illustrative_source_excerpt.txt",
+        "locator": "para 1, sent 2",
+        "evidence": "phosphorylates MEK1/2"
+      }
+    },
+    {
+      "id": "erk",
+      "label": "p-ERK1/2",
+      "subtitle": "Active MAPK",
+      "role": "protein",
+      "compartment_id": "c_cyto",
+      "source_ref": {
+        "file": "illustrative_source_excerpt.txt",
+        "locator": "para 1, sent 2",
+        "evidence": "phosphorylates ERK1/2"
+      }
+    },
+    {
+      "id": "ccnd1",
+      "label": "CCND1",
+      "subtitle": "Cell-cycle entry",
+      "role": "gene",
+      "compartment_id": "c_nuc",
+      "values": [
+        {
+          "metric": "Peak",
+          "value": 6,
+          "unit": "h"
+        }
+      ],
+      "source_ref": {
+        "file": "illustrative_source_excerpt.txt",
+        "locator": "para 1, sent 3",
+        "evidence": "inducing CCND1 transcription (6 h)"
+      }
+    },
+    {
+      "id": "dusp6",
+      "label": "DUSP6",
+      "subtitle": "Phosphatase",
+      "role": "protein",
+      "compartment_id": "c_nuc",
+      "source_ref": {
+        "file": "illustrative_source_excerpt.txt",
+        "locator": "para 1, sent 3",
+        "evidence": "DUSP6 mediates negative feedback on p-ERK1/2"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "egf",
+      "target": "egfr",
+      "relation": "binds",
+      "label": "Binding",
+      "source_ref": {
+        "file": "illustrative_source_excerpt.txt",
+        "locator": "para 1, sent 1",
+        "evidence": "EGF binds plasma membrane EGFR"
+      }
+    },
+    {
+      "id": "e2",
+      "source": "egfr",
+      "target": "ras_raf",
+      "relation": "activates",
+      "source_ref": {
+        "file": "illustrative_source_excerpt.txt",
+        "locator": "para 1, sent 2",
+        "evidence": "EGFR activates cytosolic RAS/RAF"
+      }
+    },
+    {
+      "id": "e3",
+      "source": "ras_raf",
+      "target": "mek",
+      "relation": "modifies",
+      "label": "+P",
+      "source_ref": {
+        "file": "illustrative_source_excerpt.txt",
+        "locator": "para 1, sent 2",
+        "evidence": "RAS/RAF phosphorylates MEK1/2"
+      }
+    },
+    {
+      "id": "e4",
+      "source": "tram",
+      "target": "mek",
+      "relation": "inhibits",
+      "label": "Allosteric block",
+      "source_ref": {
+        "file": "illustrative_source_excerpt.txt",
+        "locator": "para 1, sent 2",
+        "evidence": "Trametinib (10 nM) inhibits MEK1/2"
+      }
+    },
+    {
+      "id": "e5",
+      "source": "mek",
+      "target": "erk",
+      "relation": "modifies",
+      "label": "+P",
+      "source_ref": {
+        "file": "illustrative_source_excerpt.txt",
+        "locator": "para 1, sent 2",
+        "evidence": "MEK1/2 phosphorylates ERK1/2"
+      }
+    },
+    {
+      "id": "e6",
+      "source": "erk",
+      "target": "ccnd1",
+      "relation": "translocates",
+      "label": "Nuclear import",
+      "source_ref": {
+        "file": "illustrative_source_excerpt.txt",
+        "locator": "para 1, sent 3",
+        "evidence": "p-ERK1/2 translocates to the nucleus, inducing CCND1"
+      }
+    },
+    {
+      "id": "e7",
+      "source": "erk",
+      "target": "dusp6",
+      "relation": "activates",
+      "source_ref": {
+        "file": "illustrative_source_excerpt.txt",
+        "locator": "para 1, sent 3",
+        "evidence": "p-ERK1/2 induces DUSP6 expression"
+      }
+    },
+    {
+      "id": "e8",
+      "source": "dusp6",
+      "target": "erk",
+      "relation": "feedback_negative",
+      "label": "Dephosphorylation",
+      "source_ref": {
+        "file": "illustrative_source_excerpt.txt",
+        "locator": "para 1, sent 3",
+        "evidence": "DUSP6 mediates negative feedback inhibiting p-ERK1/2"
+      }
+    }
+  ],
+  "uncertainties": [
+    {
+      "item": "Scaffold proteins (KSR1/2)",
+      "reason": "Not mentioned in the illustrative source excerpt; intentionally omitted rather than inferred.",
+      "severity": "info",
+      "handling": "Omitted to preserve strict source grounding."
+    }
+  ]
+}

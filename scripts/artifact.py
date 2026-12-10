@@ -172,33 +172,72 @@ def svg_for_pymupdf(source):
     return etree.tostring(root, encoding="UTF-8")
 
 
-def convert_pdf(source, target, selected):
-    errors = []
-    engines = [selected] if selected != "auto" else ["inkscape", "cairosvg", "pymupdf"]
-    for engine in engines:
-        try:
-            if engine == "inkscape":
-                executable = shutil.which("inkscape")
-                if not executable:
-                    raise ValueError("Inkscape is absent")
-                job = subprocess.run([executable, str(source), "--export-type=pdf",
-                                      f"--export-filename={target}"],
-                                     capture_output=True, text=True, timeout=75)
-                if job.returncode or not target.is_file():
-                    raise ValueError(job.stderr.strip() or "Inkscape did not create a PDF")
-                return engine, errors, job.stderr.strip()
-            if engine == "cairosvg":
-                import cairosvg
-                cairosvg.svg2pdf(url=str(source), write_to=str(target), unsafe=False)
-                return f"CairoSVG {cairosvg.__version__}", errors, ""
-            if svg_inventory(source, read_svg(source)[1])["local_assets"]:
-                raise ValueError("PyMuPDF fallback needs embedded, rather than linked, local SVG assets")
-            with fitz.open(stream=svg_for_pymupdf(source), filetype="svg") as doc:
-                target.write_bytes(doc.convert_to_pdf())
-            return f"PyMuPDF {fitz.VersionBind}", errors, ""
-        except (ImportError, OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
-            errors.append(f"{engine}: {error}")
-    raise ValueError("No working SVG conversion: " + " | ".join(errors))
+def convert_pdf(source, target, engine, local_assets):
+    if engine == "inkscape":
+        executable = shutil.which("inkscape")
+        if not executable:
+            raise ValueError("Inkscape is absent")
+        job = subprocess.run([executable, str(source), "--export-type=pdf",
+                              f"--export-filename={target}"],
+                             capture_output=True, text=True, timeout=75)
+        if job.returncode or not target.is_file():
+            raise ValueError(job.stderr.strip() or "Inkscape did not create a PDF")
+        return engine, job.stderr.strip()
+    if engine == "cairosvg":
+        import cairosvg
+        cairosvg.svg2pdf(url=str(source), write_to=str(target), unsafe=False)
+        return f"CairoSVG {cairosvg.__version__}", ""
+    if local_assets:
+        raise ValueError("PyMuPDF fallback needs embedded, rather than linked, local SVG assets")
+    with fitz.open(stream=svg_for_pymupdf(source), filetype="svg") as doc:
+        target.write_bytes(doc.convert_to_pdf())
+    return f"PyMuPDF {fitz.VersionBind}", ""
+
+
+def verify_export(pdf_path, png_path, dpi, width_px, required,
+                  expected_width, expected_height, required_fonts, require_embedding):
+    with fitz.open(str(pdf_path)) as document:
+        if not document.is_pdf or len(document) != 1:
+            raise ValueError("The renderer must produce a one-page PDF")
+        page = document[0]
+        size = [round(page.rect.width, 3), round(page.rect.height, 3)]
+        size_mm = check_physical_size(size, expected_width, expected_height)
+        primary = " ".join(page.get_text().split())
+        views = [primary]
+        if required:
+            views.append(" ".join(page.get_text(sort=True).split()))
+            views.extend(" ".join(block[4].split()) for block in page.get_text("blocks") if block[6] == 0)
+        phrases = {phrase: any(" ".join(phrase.split()) in view for view in views) for phrase in required}
+        missing = [p for p, found in phrases.items() if not found]
+        if missing:
+            raise ValueError(f"Required PDF text not found: {missing}")
+        page_fonts = page.get_fonts()
+        fonts = sorted({font[3] for font in page_fonts})
+        embedded_fonts = sorted({f[3] for f in page_fonts if f[0] and document.extract_font(f[0])[-1]})
+        missing_fonts = [font for font in required_fonts if not any(
+            font.casefold() in rendered.split("+")[-1].casefold() for rendered in fonts)]
+        if missing_fonts:
+            raise ValueError(f"Required PDF font family missing: {missing_fonts}; found {fonts}")
+        if require_embedding and (not fonts or set(fonts)-set(embedded_fonts)):
+            raise ValueError(f"Required embedded PDF fonts missing: {sorted(set(fonts)-set(embedded_fonts))}")
+        scale = width_px/page.rect.width if width_px else dpi/72
+        if not math.isfinite(scale) or scale <= 0:
+            raise ValueError("Invalid export scale")
+        pixels = page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
+        effective_dpi = max(round(scale*72), 1)
+        pixels.set_dpi(effective_dpi, effective_dpi)
+        if not page.get_contents() or pixels.is_unicolor:
+            raise ValueError("Rendered page appears blank")
+        pixels.save(str(png_path))
+        pdf = {"page_points": size, "size_mm": size_mm, "pages": 1, "fonts": fonts,
+               "embedded_fonts": embedded_fonts, "image_count": len(page.get_images()),
+               "vector_paths": len(page.get_drawings()), "text_checks": phrases, "text_extractable": bool(primary)}
+        png = {"pixel_size": [pixels.width, pixels.height], "dpi_metadata": effective_dpi,
+               "color": "RGB", "alpha": False}
+    with fitz.open(str(png_path)) as check:
+        if check.page_count != 1:
+            raise ValueError("PNG could not be reopened")
+    return pdf, png
 
 
 def render(source, output, dpi, width_px, engine, required,
@@ -212,63 +251,26 @@ def render(source, output, dpi, width_px, engine, required,
     output.parent.mkdir(parents=True, exist_ok=True)
     pdf_path = output.with_suffix(".pdf")
     png_path = output.with_suffix(".png")
-    with tempfile.TemporaryDirectory(dir=output.parent) as directory:
-        temp_pdf = Path(directory) / "figure.pdf"
-        temp_png = Path(directory) / "figure.png"
-        renderer, skipped, notes = convert_pdf(source, temp_pdf, engine)
-        with fitz.open(str(temp_pdf)) as document:
-            if len(document) != 1:
-                raise ValueError(f"Expected a one-page PDF, got {len(document)}")
-            page = document[0]
-            scale = width_px/page.rect.width if width_px else dpi/72
-            if not math.isfinite(scale) or scale <= 0:
-                raise ValueError("Invalid export scale")
-            pixels = page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
-            effective_dpi = round(scale*72)
-            pixels.set_dpi(max(effective_dpi, 1), max(effective_dpi, 1))
-            if not page.get_contents() or len(set(pixels.samples)) < 2:
-                raise ValueError("Rendered page appears blank")
-            pixels.save(str(temp_png))
-            text_views = [" ".join(page.get_text(sort=sort).split()) for sort in (False, True)]
-            text_views.extend(" ".join(block[4].split()) for block in page.get_text("blocks")
-                              if block[6] == 0)
-            extracted = text_views[0]
-            phrase_checks = {phrase: any(" ".join(phrase.split()) in view for view in text_views)
-                             for phrase in required}
-            if not all(phrase_checks.values()):
-                raise ValueError(f"Required PDF text not found: {[p for p in required if not phrase_checks[p]]}")
-            pdf_sizes = [round(page.rect.width, 3), round(page.rect.height, 3)]
-            size_mm = check_physical_size(pdf_sizes, expected_width, expected_height)
-            page_fonts = page.get_fonts()
-            fonts = sorted({font[3] for font in page_fonts})
-            embedded_fonts = sorted({
-                font[3] for font in page_fonts if font[0] and document.extract_font(font[0])[-1]
-            })
-            missing_fonts = [font for font in required_fonts if not any(
-                font.casefold() in rendered.split("+")[-1].casefold() for rendered in fonts)]
-            if missing_fonts:
-                raise ValueError(f"Required PDF font family missing: {missing_fonts}; found {fonts}")
-            if require_embedding and (not fonts or set(fonts)-set(embedded_fonts)):
-                raise ValueError(f"Required embedded PDF fonts missing: {sorted(set(fonts)-set(embedded_fonts))}")
-            image_count = len(page.get_images())
-            paths_count = len(page.get_drawings())
-        with fitz.open(str(temp_png)) as check:
-            if check.page_count != 1:
-                raise ValueError("PNG could not be reopened")
-        temp_pdf.replace(pdf_path)
-        temp_png.replace(png_path)
-    return {
-        "source": inventory,
-        "renderer": renderer, "renderer_notes": notes, "unavailable_renderers": skipped,
-        "pdf": {"path": str(pdf_path), "sha256": sha(pdf_path), "page_points": pdf_sizes, "size_mm": size_mm,
-                "pages": 1, "fonts": fonts, "embedded_fonts": embedded_fonts,
-                "image_count": image_count,
-                "vector_paths": paths_count, "text_checks": phrase_checks,
-                "text_extractable": bool(extracted)},
-        "png": {"path": str(png_path), "sha256": sha(png_path),
-                "pixel_size": [pixels.width, pixels.height], "dpi_metadata": effective_dpi,
-                "color": "RGB", "alpha": False},
-    }
+    rejected = []
+    engines = [engine] if engine != "auto" else ["inkscape", "cairosvg", "pymupdf"]
+    for candidate in engines:
+        with tempfile.TemporaryDirectory(dir=output.parent) as directory:
+            temp_pdf = Path(directory)/"figure.pdf"
+            temp_png = Path(directory)/"figure.png"
+            try:
+                renderer, notes = convert_pdf(source, temp_pdf, candidate, inventory["local_assets"])
+                pdf, png = verify_export(temp_pdf, temp_png, dpi, width_px, required,
+                                         expected_width, expected_height, required_fonts, require_embedding)
+            except (ImportError, OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
+                rejected.append(f"{candidate}: {error}")
+                continue
+            temp_pdf.replace(pdf_path)
+            temp_png.replace(png_path)
+            return {"source": inventory, "renderer": renderer, "renderer_notes": notes,
+                    "unavailable_renderers": rejected,
+                    "pdf": {"path": str(pdf_path), "sha256": sha(pdf_path), **pdf},
+                    "png": {"path": str(png_path), "sha256": sha(png_path), **png}}
+    raise ValueError("No SVG renderer satisfied the export checks: " + " | ".join(rejected))
 
 
 def check_physical_size(page_points, expected_width, expected_height):

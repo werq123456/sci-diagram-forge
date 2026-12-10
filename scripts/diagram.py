@@ -14,7 +14,7 @@ SVG = "http://www.w3.org/2000/svg"
 INK = "http://www.inkscape.org/namespaces/inkscape"
 ET.register_namespace("", SVG)
 ET.register_namespace("inkscape", INK)
-VERSION = "3.0.0"
+VERSION = "3.2.0"
 FONT = "DejaVu Sans, Noto Sans, sans-serif"
 ID = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]*\Z")
 COLOR = re.compile(r"#[a-fA-F0-9]{6}\Z")
@@ -82,6 +82,42 @@ def xy_text_width(value, size):
     ) * size
 
 
+def wrap_label(value, width, font_size):
+    """Wrap at ordinary spaces while preserving complete words, units and explicit line breaks."""
+    lines = []
+    for paragraph in value.split("\n"):
+        if xy_text_width(paragraph, font_size) <= width:
+            lines.append(paragraph)
+            continue
+        current = ""
+        # NBSP and narrow NBSP stay inside a single token, as used for a value and its unit.
+        for token in re.findall(r"[^ \t]+", paragraph):
+            candidate = f"{current} {token}" if current else token
+            if current and xy_text_width(candidate, font_size) > width:
+                lines.append(current)
+                current = token
+            else:
+                current = candidate
+        lines.append(current)
+    return lines
+
+
+def node_label(node, points_per_unit):
+    width, height = node.get("size", [140, 48])
+    value = node["label"]
+    size = node.get("label_size", 16)
+    available = max(0, width-22)
+    lines = wrap_label(value, available, size)
+    leading = size*19/16
+    required_width = max(xy_text_width(line, size) for line in lines)+22
+    required_height = len(lines)*leading+8
+    return {"id": node["id"], "label": value, "visible_lines": lines,
+            "font_size": size, "nominal_print_pt": round(size*points_per_unit, 2),
+            "line_spacing": leading, "node_size": [width, height],
+            "estimated_minimum_box": [math.ceil(required_width), math.ceil(required_height)],
+            "fits_estimate": required_width <= width and required_height <= height}
+
+
 def validate(spec):
     width, height = spec["canvas"]
     need(parts(spec["canvas"], 2) and min(width, height) > 0, "Invalid canvas")
@@ -95,6 +131,9 @@ def validate(spec):
     if "print_width_mm" in spec:
         need(number(spec["print_width_mm"]) and spec["print_width_mm"] > 0,
              "print_width_mm must be a finite positive length")
+    if "min_label_pt" in spec:
+        need(number(spec["min_label_pt"]) and spec["min_label_pt"] > 0,
+             "min_label_pt must be a finite positive size")
     for source in sources.values():
         for key in ("file", "locator"):
             need(isinstance(source.get(key), str) and source[key].strip(),
@@ -122,6 +161,9 @@ def validate(spec):
         key = node["id"]
         need(node["kind"] in NODE_STYLE, f"{key}: unknown node kind {node['kind']!r}")
         need(isinstance(node["label"], str) and node["label"].strip(), f"{key}: empty label")
+        if "label_size" in node:
+            need(number(node["label_size"]) and node["label_size"] > 0,
+                 f"{key}: label_size must be a finite positive size")
         need(parts(node["at"], 2) and parts(node.get("size", [140, 48]), 2),
              f"{key}: invalid position or size")
         x, y = node["at"]
@@ -134,9 +176,6 @@ def validate(spec):
             zx, zy, zw, zh = zones[zone_id]["box"]
             if not (zx <= x <= zx+zw and zy <= y <= zy+zh):
                 warnings.append(f"{key}: node center is outside its assigned compartment")
-        if (max(xy_text_width(line, 16) for line in node["label"].split("\n")) > w-22
-                or len(node["label"].split("\n")) * 19 > h-8):
-            warnings.append(f"{key}: label may exceed the node; adjust size or line breaks")
     for edge in edges.values():
         key = edge["id"]
         need(edge["from"] in nodes and edge["to"] in nodes, f"{key}: unknown endpoint")
@@ -358,6 +397,8 @@ def render(spec, output):
             default_label = [(a[0]+b[0])/2, (a[1]+b[1])/2-12]
             edge_labels.append((edge, *edge.get("label_at", default_label), label, color))
     entities = layer(root, "Entities", "entities")
+    point_scale = print_width/w*72/25.4 if print_width is not None else 0.75
+    node_labels = []
     for node in nodes.values():
         x, y = node["at"]
         nw, nh = node.get("size", [140, 48])
@@ -372,9 +413,19 @@ def render(spec, output):
         if node["kind"] == "complex":
             svg(group, "rect", x=x-nw/2+4, y=y-nh/2+4, width=nw-8, height=nh-8, rx=radius,
                 fill="none", stroke=border, stroke_width=0.7)
-        labels = node["label"].split("\n")
-        for i, label in enumerate(labels):
-            text(group, x, y+5+(i-(len(labels)-1)/2)*19, label, anchor="middle",
+        placement = node_label(node, point_scale)
+        node_labels.append(placement)
+        lines, size = placement["visible_lines"], placement["font_size"]
+        if not placement["fits_estimate"]:
+            minimum_w, minimum_h = placement["estimated_minimum_box"]
+            warnings.append(f"{node['id']}: full label needs about {minimum_w} × {minimum_h} canvas units "
+                            f"at the current wrapping and size; inspect the render and adjust the box")
+        if "min_label_pt" in spec and size*point_scale < spec["min_label_pt"]:
+            warnings.append(f"{node['id']}: nominal label {placement['nominal_print_pt']:g} pt "
+                            f"is below the requested {spec['min_label_pt']:g} pt; review output sizing")
+        for i, label in enumerate(lines):
+            text(group, x, y+5*size/16+(i-(len(lines)-1)/2)*placement["line_spacing"],
+                 label, size=size, anchor="middle",
                  font_weight=600, font_style="italic" if node.get("italic") else None)
     labels = layer(root, "Labels and legend", "labels")
     text(labels, 30, 46, spec["title"], 28, font_weight=700, id="display-title")
@@ -438,6 +489,7 @@ def render(spec, output):
             "compartments": list(zones.values()),
         },
         "edge_width": scale,
+        "node_label_layout": node_labels,
         "layout_warnings": warnings,
         "source_svg": str(output),
     }

@@ -77,6 +77,7 @@ def xy_text_width(value, size):
         1.0 if unicodedata.east_asian_width(char) in {"W", "F"}
         else 0.36 if char in " .:,ilIj|!"
         else 0.86 if char in "MWmw"
+        else 0.74 if char.isupper()
         else 0.61
         for char in value
     ) * size
@@ -124,6 +125,7 @@ def validate(spec):
     need(bool(spec["title"].strip()), "Diagram title is empty")
     sources = indexed(spec["sources"], "sources")
     nodes = indexed(spec["nodes"], "nodes")
+    need("edges" in spec, "Provide the edges array, using [] for a diagram without connectors")
     edges = indexed(spec["edges"], "edges")
     zones = indexed(spec.get("compartments", []), "compartments")
     need(sources and nodes, "At least one source and one node are required")

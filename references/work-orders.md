@@ -4,25 +4,28 @@
 
 ```bash
 python scripts/svg_edit.py inspect original.svg --report original-objects.json
-python scripts/svg_edit.py apply original.svg requested-edits.json revised.svg --report edit-proof.json
+python scripts/svg_edit.py apply-verify original.svg requested-edits.json revised.svg \
+  --export-dir paired --dpi 300 --require-change --report edit-proof.json
 ```
 
 An operation selects `target:{"id":"..." }` or `target:{"path":[...]}`, from the inspection report. Child paths count all children from zero, including comments. Apply multiple operations in actual edit order. Prefer stable IDs, because insertions can shift a later path. Each operation has the exact `source_locator` from the work order or source.
 
 | Operation | Additional fields |
 |---|---|
-| `text` | `before` and `after` for one exact text run in the target or its SVG text descendants. |
+| `text` | `before` and `after` for one exact text run in the target or its SVG text descendants. The inspected `text` is the content before any child elements. Use `"segment":"tail"` on a `tspan` to change text immediately following that span within its parent text element. Target the actual span and keep the other runs and attributes. |
 | `attribute` | `name`, `before`, `after`. Use JSON null for an absent field. Existing transforms or styles can be changed with exact prior values. Use Clark notation for namespaced attributes. |
 | `insert` | A safe, static SVG `tag`, optional `attributes`, `text` and child `index`. Otherwise append to the selected container. |
 | `remove` | `expected_tag`, which must match the selected object type. |
 
-When the supplied source has text split across multiple nodes or external native objects, edit the exact objects using the native editor. Then run a before-and-after render at the same DPI. Check that the requested delta is visible and unrelated parts were preserved. This comparison reports actual changed pixels. An optional approved rectangle detects differences beyond that visible area.
+Use `--allowed X0 Y0 X1 Y1` once per approved region from the original rendering at the requested resolution. The origin is at the top-left, and right and bottom coordinates are excluded. Multiple rectangles cover only their actual union, including when the rectangles are far apart. Choose these regions from the brief and original figure. Use `--require-change` for a visible edit. A revision of metadata can have a zero-pixel delta.
+
+The paired command writes `before.pdf`, `after.pdf`, their same-size PNGs, and an edit report that joins source hashes, exact edits, both render records and changed-pixel counts. A visual scope failure retains those diagnostics and returns a nonzero status. Inspect the SVG references and render output if an edit affects shared graphics or linked assets. When a case calls for its own export filenames, a wholly different canvas, or a different native application, use `svg_edit.py apply` for the structural edit and compare the actual native exports after producing them.
 
 ```bash
-python scripts/svg_edit.py compare original.png revised.png --report pixels.json
+python scripts/svg_edit.py compare original.png revised.png --allowed 80 160 520 270 --report pixels.json
 ```
 
-Matching XML after reversing operations is evidence of structural preservation. It does not guarantee rendering fidelity, especially for fonts, linked images, stylesheet selectors or unsupported SVG features. Reopen both exports and check the appearance. For raster-only material describe which pieces were reconstructed and what is still uncertain.
+The reverse XML check measures which source fields changed. The rendered comparison measures visible change, including transparency. Review both exports for fonts, linked images, selector effects, meaningful arrow directions and correct labels. For raster-only material describe which pieces were reconstructed and what is still uncertain.
 
 ## Use actual data for charts
 

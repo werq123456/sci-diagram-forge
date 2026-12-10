@@ -4,6 +4,7 @@
 import argparse
 from collections import Counter
 from copy import deepcopy
+from hashlib import sha256
 import io
 import json
 from pathlib import Path
@@ -12,11 +13,12 @@ import re
 from lxml import etree
 from PIL import Image, ImageChops
 
-from artifact import SVG, parser_for_svg, read_svg, sha, svg_inventory
+from artifact import SVG, parser_for_svg, read_svg, render, svg_inventory
 
 STATIC_TAGS = {"g", "text", "tspan", "rect", "circle", "ellipse", "path", "line", "polyline", "polygon"}
 ATTRIBUTE = re.compile(r"(?:\{[^{}\s]+\})?[A-Za-z_][\w.-]*\Z")
 TEXT_TAGS = {f"{{{SVG}}}{tag}" for tag in ("text", "tspan", "title", "desc")}
+VISIBLE_TEXT_TAGS = {f"{{{SVG}}}text", f"{{{SVG}}}tspan"}
 INSPECT_TAGS = TEXT_TAGS | {f"{{{SVG}}}{tag}" for tag in STATIC_TAGS}
 
 
@@ -59,21 +61,22 @@ def edit_text(node, op):
     old, new = op["before"], op["after"]
     require(isinstance(old, str) and old and isinstance(new, str) and old != new,
             "Expected distinct old and new strings")
-    tags = {f"{{{SVG}}}text", f"{{{SVG}}}tspan"}
+    tags = VISIBLE_TEXT_TAGS
+    segment = op.get("segment", "text")
+    require(segment in {"text", "tail"}, "Edit the leading text or the tail of a text span")
     if "tag" in op:
         shown = f"{{{SVG}}}{op['tag']}"
         require(shown in TEXT_TAGS, "Text edit tag must be text, tspan, title or desc")
         tags = {shown}
-    matches = []
-    for part in node.iter():
-        if isinstance(part.tag, str) and part.tag in tags:
-            if part.text == old:
-                matches.append(part)
+    matches = [part for part in node.iter() if part.tag in tags and getattr(part, segment) == old
+               and (segment == "text" or (part.tag == f"{{{SVG}}}tspan" and part.getparent() is not None
+                                          and part.getparent().tag in VISIBLE_TEXT_TAGS))]
     require(len(matches) == 1, f"Expected one exact SVG text segment, found {len(matches)}")
     match = matches[0]
-    match.text = new
-    undo = ("text", child_path(match), old, new)
-    return undo, {"field": "text", "before": old, "after": new, "path": child_path(match)}
+    setattr(match, segment, new)
+    path = child_path(match)
+    undo = ("text", path, segment, old, new)
+    return undo, {"field": segment, "before": old, "after": new, "path": path}
 
 
 def safe_attribute(name, value):
@@ -136,9 +139,9 @@ def restore(root, changes):
             require(node.tag == f"{{{SVG}}}{data[0]}", "Inserted element changed during serialization")
             node.getparent().remove(node)
         elif kind == "text":
-            old, new = data
-            require(node.text == new, "Text change did not survive serialization")
-            node.text = old
+            segment, old, new = data
+            require(getattr(node, segment) == new, "Text change did not survive serialization")
+            setattr(node, segment, old)
         else:
             name, old, new = data
             require(node.get(name) == new, "Attribute change did not survive serialization")
@@ -154,7 +157,9 @@ def inventory(path):
     base["targets"] = [
         {"id": node.get("id"), "path": child_path(node), "line": node.sourceline,
          "tag": node.tag.rsplit("}", 1)[-1], "attributes": dict(node.attrib),
-         "text": node.text if node.tag in TEXT_TAGS else None}
+         "text": node.text if node.tag in TEXT_TAGS else None,
+         "tail": node.tail if node.tag == f"{{{SVG}}}tspan" and node.getparent() is not None
+                 and node.getparent().tag in VISIBLE_TEXT_TAGS else None}
         for node in tree.getroot().iter()
         if isinstance(node.tag, str) and (
             node.get("id") or node.tag in INSPECT_TAGS
@@ -208,24 +213,71 @@ def apply(path, config, destination):
             "Reversing verified edits did not recover the original SVG XML")
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_bytes(output)
-    return {"input": str(path), "input_sha256": sha(path), "edited_svg": str(destination),
-            "edited_sha256": sha(destination), "edits": edits, "other_xml_changes": False,
+    return {"input": str(path), "input_sha256": sha256(raw).hexdigest(), "edited_svg": str(destination),
+            "edited_sha256": sha256(output).hexdigest(), "edits": edits, "other_xml_changes": False,
             "verification": "After reversing the recorded changes, canonical SVG XML including comments matched."}
 
 
-def compare(before, after, allowed):
+def compare(before, after, allowed, require_change=False):
     with Image.open(before) as a, Image.open(after) as b:
         require(a.size == b.size, "Compare previews at the same pixel dimensions")
-        a, b = a.convert("RGB"), b.convert("RGB")
-        diff = ImageChops.difference(a, b)
-        box = diff.getbbox()
-        matches = not allowed or not box or (allowed[0] <= box[0] and allowed[1] <= box[1]
-                                            and allowed[2] >= box[2] and allowed[3] >= box[3])
-        if allowed:
-            require(matches, f"Changed pixels extend past approved review bounds: {box}")
-        return {"before": str(before), "after": str(after), "pixel_size": list(a.size),
-                "difference_box_px": list(box) if box else None, "requested_box_px": allowed,
-                "changes_within_requested_box": matches if allowed else None}
+        width, height = a.size
+        # Premultiply to ignore hidden RGB under fully transparent pixels, while still checking alpha.
+        red, green, blue, alpha = ImageChops.difference(a.convert("RGBa"), b.convert("RGBa")).split()
+    channels = ImageChops.lighter(ImageChops.lighter(red, green), ImageChops.lighter(blue, alpha))
+    mask = channels.point([0] + [255]*255)
+    box = mask.getbbox()
+    outside = None
+    if allowed:
+        remaining = mask.copy()
+        for x0, y0, x1, y1 in allowed:
+            require(0 <= x0 < x1 <= width and 0 <= y0 < y1 <= height,
+                    f"Approved region is empty or outside the {width} × {height} pixel export")
+            remaining.paste(0, (x0, y0, x1, y1))
+        outside = remaining.getbbox()
+    issues = []
+    if outside:
+        issues.append(f"Changed pixels extend outside the approved regions: {outside}")
+    if require_change and not box:
+        issues.append("The requested visible edit produced no changed pixels")
+    return {"before": str(before), "after": str(after), "pixel_size": [width, height],
+            "difference_box_px": list(box) if box else None, "changed_pixels": mask.histogram()[255],
+            "requested_box_px": allowed[0] if allowed and len(allowed) == 1 else None,
+            "changes_within_requested_box": not outside if allowed and len(allowed) == 1 else None,
+            "requested_regions_px": allowed or None,
+            "outside_difference_box_px": list(outside) if outside else None,
+            "outside_changed_pixels": remaining.histogram()[255] if allowed else None,
+            "passed": not issues, "issues": issues}
+
+
+def apply_and_verify(args, operations):
+    proof = apply(args.source, operations, args.destination)
+    render_args = {"dpi": args.dpi, "width_px": args.width_px,
+                   "expected_width": args.expect_width_mm, "expected_height": args.expect_height_mm}
+    try:
+        original = render(args.source, args.export_dir/"before", engine=args.engine, required=(), **render_args)
+    except (ValueError, OSError, RuntimeError) as error:
+        return {"source_edit": proof, "passed": False, "issues": [f"Original SVG export: {error}"]}
+    try:
+        # A fallback selected for the original must also render the edit so that the pixel comparison is fair.
+        engine = original["renderer"].split()[0].lower()
+        edited = render(args.destination, args.export_dir/"after", engine=engine,
+                        required=args.expect_text, **render_args)
+    except (ValueError, OSError, RuntimeError) as error:
+        return {"source_edit": proof, "before_export": original, "passed": False,
+                "issues": [f"Edited SVG export: {error}"]}
+    result = {"source_edit": proof, "before_export": original, "after_export": edited}
+    try:
+        require(original["source"]["sha256"] == proof["input_sha256"] and
+                edited["source"]["sha256"] == proof["edited_sha256"],
+                "An SVG changed between the structural check and render")
+        require(original["pdf"]["page_points"] == edited["pdf"]["page_points"],
+                "Scoped verification requires identical physical PDF dimensions")
+        pixels = compare(Path(original["png"]["path"]), Path(edited["png"]["path"]),
+                         args.allowed, args.require_change)
+    except (ValueError, OSError) as error:
+        return {**result, "passed": False, "issues": [str(error)]}
+    return {**result, "pixel_check": pixels, "passed": pixels["passed"], "issues": pixels["issues"]}
 
 
 def main():
@@ -234,17 +286,35 @@ def main():
     inspect = sub.add_parser("inspect")
     inspect.add_argument("source", type=Path)
     update = sub.add_parser("apply")
-    update.add_argument("source", type=Path)
-    update.add_argument("operations", type=Path)
-    update.add_argument("destination", type=Path)
+    verified = sub.add_parser("apply-verify", help="Edit and render both versions with a checked visual scope")
+    for cmd in (update, verified):
+        cmd.add_argument("source", type=Path)
+        cmd.add_argument("operations", type=Path)
+        cmd.add_argument("destination", type=Path)
+    verified.add_argument("--export-dir", type=Path, required=True)
+    sizes = verified.add_mutually_exclusive_group()
+    sizes.add_argument("--dpi", type=int, default=180)
+    sizes.add_argument("--width-px", type=int)
+    verified.add_argument("--engine", choices=("auto", "inkscape", "cairosvg", "pymupdf"), default="auto")
+    verified.add_argument("--expect-text", action="append", default=[])
+    verified.add_argument("--expect-width-mm", type=float)
+    verified.add_argument("--expect-height-mm", type=float)
     compare_p = sub.add_parser("compare")
     compare_p.add_argument("before", type=Path)
     compare_p.add_argument("after", type=Path)
-    compare_p.add_argument("--allowed", type=int, nargs=4, metavar=("X0", "Y0", "X1", "Y1"))
-    for cmd in (inspect, update, compare_p):
+    for cmd in (verified, compare_p):
+        cmd.add_argument("--allowed", action="append", type=int, nargs=4, metavar=("X0", "Y0", "X1", "Y1"),
+                         help="Approved changed pixel rectangle; may be repeated for separate regions")
+        cmd.add_argument("--require-change", action="store_true", help="Fail if the rendered edit has no visible delta")
+    for cmd in (inspect, update, verified, compare_p):
         cmd.add_argument("--report", required=True, type=Path)
     args = parser.parse_args()
     paths = [value.resolve() for value in vars(args).values() if isinstance(value, Path)]
+    if args.command == "apply-verify":
+        paths.extend((args.export_dir/f"{stem}.{suffix}").resolve()
+                     for stem in ("before", "after") for suffix in ("pdf", "png"))
+        if args.dpi < 1 or (args.width_px is not None and args.width_px < 1):
+            parser.error("DPI and pixel width must be positive")
     if len(set(paths)) != len(paths) or any(a.exists() and b.exists() and a.samefile(b)
                                             for i, a in enumerate(paths) for b in paths[i+1:]):
         parser.error("Use separate files for original, operations, outputs and reports")
@@ -253,10 +323,14 @@ def main():
             result = inventory(args.source)
         elif args.command == "apply":
             result = apply(args.source, json.loads(args.operations.read_text(encoding="utf-8-sig")), args.destination)
+        elif args.command == "apply-verify":
+            result = apply_and_verify(args, json.loads(args.operations.read_text(encoding="utf-8-sig")))
         else:
-            result = compare(args.before, args.after, args.allowed)
+            result = compare(args.before, args.after, args.allowed, args.require_change)
         args.report.parent.mkdir(parents=True, exist_ok=True)
         args.report.write_text(json.dumps(result, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
+        if result.get("issues"):
+            raise ValueError(" | ".join(result["issues"]))
     except (ValueError, TypeError, KeyError, AttributeError, OSError, etree.Error) as error:
         parser.exit(1, f"svg-edit: {error}\n")
 
